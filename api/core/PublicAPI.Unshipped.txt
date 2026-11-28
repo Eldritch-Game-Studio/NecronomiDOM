@@ -1,1 +1,2 @@
 #nullable enable
+NecronomiDom.Css.Om.CSSStyleDeclaration.SetPixelTranslation(double x, double y) -> void
