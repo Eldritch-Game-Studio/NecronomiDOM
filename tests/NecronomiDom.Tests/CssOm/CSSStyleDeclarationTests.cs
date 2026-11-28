@@ -192,5 +192,15 @@ namespace NecronomiDom.Tests.CssOm
             style.SetProperty("content", "'fallback'");
             Assert.That(style.GetPropertyValue("content"), Is.EqualTo("\"fallback\""));
         }
+        [Test]
+        public void PixelTranslationMatchesTheParsedTransformWithoutCssText()
+        {
+            var typed = CSSStyleDeclaration.Parse("");
+            typed.SetPixelTranslation(12.5, -3);
+            var parsed = CSSStyleDeclaration.Parse("transform: translate(12.5px, -3px)");
+            Assert.That(typed.GetPropertyValue("transform"), Is.EqualTo(parsed.GetPropertyValue("transform")));
+            typed.SetPixelTranslation(double.NaN, 0);
+            Assert.That(typed.GetPropertyValue("transform"), Is.EqualTo(parsed.GetPropertyValue("transform")));
+        }
     }
 }

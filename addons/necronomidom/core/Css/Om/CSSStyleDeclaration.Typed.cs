@@ -5,6 +5,16 @@ namespace NecronomiDom.Css.Om
 {
     public sealed partial class CSSStyleDeclaration
     {
+        /// <summary>Sets the immutable inline <c>transform: translate(xpx, ypx)</c> value without parsing CSS text.</summary>
+        public void SetPixelTranslation(double x, double y)
+        {
+            EnsureWritable();
+            if (!_propertyGrammar || _descriptorRule == "position-try" || !double.IsFinite(x) || !double.IsFinite(y)) return;
+            var arguments = new CssListValue([new CssDimensionValue(x, "px"), new CssDimensionValue(y, "px")], CssListSeparator.Comma);
+            var value = new CssListValue([new CssFunctionValue("translate", arguments)], CssListSeparator.Space);
+            SetTypedProperty("transform", value);
+        }
+
         /// <summary>Typed OM integration: caller validates the canonical longhand and value; no CSS text is parsed or serialized.</summary>
         internal void SetTypedProperty(string name, CssValue value)
         {
