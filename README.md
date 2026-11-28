@@ -500,7 +500,8 @@ so a class toggled back before the next read restyles nothing; `[class]` attribu
 ordinary subtree invalidation. Computed `CSSStyleDeclaration` views refresh lazily: a restyle only marks
 them, and their first read updates per-element value slots over a name layout shared by elements with the
 same longhands and custom properties. Unchanged values keep their serialized text and the view's consumer
-version, and the ordered records behind `Length`, `Item()` and enumeration are built only when read.
+version. Layout profile checks and text controls read these slots directly; ordered CSSOM records
+are only materialized for consumers of the declaration records.
 Conditional `@media` results are reused across the elements of a restyle for the same scope environment.
 `StyleClassInvalidationTests` compares both computed views, in CSSOM order, with a fresh cascade over
 randomized class mutations.
