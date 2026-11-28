@@ -17,12 +17,8 @@ public static class TextControlColors
 
     public static (Rgba Caret, Rgba Selection) Resolve(CSSStyleDeclaration style, Rgba foreground)
     {
-        CssValue? caret = null, selection = null;
-        foreach (var declaration in style.EnumerateLonghands())
-        {
-            if (declaration.Name == "caret-color") caret = declaration.Value;
-            else if (declaration.Name == SelectionColorProperty) selection = declaration.Value;
-        }
+        var caret = style.GetSpecifiedValue("caret-color");
+        var selection = style.GetSpecifiedValue(SelectionColorProperty);
         return (Color(caret, "caret-color", foreground, foreground),
             Color(selection, SelectionColorProperty, new Rgba(0.2f, 0.4f, 0.8f, 1), foreground));
     }

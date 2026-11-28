@@ -130,6 +130,27 @@ namespace NecronomiDom.Css.Om
             _computedText[index] = null;
             _version++;
         }
+        // Internal consumers can inspect the names and values in CSSOM order without materializing CSSOM records.
+        internal LonghandValues ReadLonghandValues()
+        {
+            Read();
+            return new(_layout?.Names, _layoutValues, _declarations);
+        }
+
+        internal readonly struct LonghandValues(string[]? names, CssValue[] values, List<CssDeclaration> declarations)
+        {
+            internal int Count => names?.Length ?? declarations.Count;
+            internal (string Name, CssValue Value) this[int index]
+            {
+                get
+                {
+                    if (names != null) return (names[index], values[index]);
+                    var record = declarations[index];
+                    return (record.Name, record.Value);
+                }
+            }
+        }
+
         /// <summary>The declaration records, materialized from a computed view's slots only when a record is read.</summary>
         private List<CssDeclaration> Records()
         {

@@ -202,20 +202,22 @@ public sealed partial class FlowLayout
     private void ValidateProfile(Element e, CSSStyleDeclaration s)
     {
         List<string>? unsupported = null;
-        foreach (var d in s.EnumerateLonghands())
+        var values = s.ReadLonghandValues();
+        for (int i = 0; i < values.Count; i++)
         {
-            if (d.Name.StartsWith("--", StringComparison.Ordinal) || RuntimeCapabilities.AdmitsProperty(d.Name)) continue;
+            var (name, specified) = values[i];
+            if (name.StartsWith("--", StringComparison.Ordinal) || RuntimeCapabilities.AdmitsProperty(name)) continue;
             if ((_animatedOpacity != null || _animatedBackgroundColor != null || _animatedWidth != null || _animatedScale != null || _animatedForegroundColor != null)
-                && IsTransitionProperty(d.Name)) continue;
+                && IsTransitionProperty(name)) continue;
             // Prove identical initial serialization directly; unknown/live value classes still serialize below.
-            if (ProfileValuesSerializeIdentically(d.Value, _initial.GetSpecifiedValue(d.Name))) continue;
-            string value = s.GetPropertyValue(d.Name);
-            if (e is HTMLTextAreaElement && d.Name == "overflow-wrap" && value == "break-word") continue;
+            if (ProfileValuesSerializeIdentically(specified, _initial.GetSpecifiedValue(name))) continue;
+            string value = s.GetPropertyValue(name);
+            if (e is HTMLTextAreaElement && name == "overflow-wrap" && value == "break-word") continue;
             // Initial currentcolor changes with inherited color, without enabling the associated effect.
-            if (CssPropertyRegistry.Get(d.Name)?.Initial == "currentcolor" && value == s.GetPropertyValue("color")) continue;
+            if (CssPropertyRegistry.Get(name)?.Initial == "currentcolor" && value == s.GetPropertyValue("color")) continue;
             // Perspective origins have no effect without an enabled perspective.
-            if (d.Name == "perspective-origin" && s.GetPropertyValue("perspective") == "none") continue;
-            if (value != InitialText(d.Name)) (unsupported ??= new()).Add(d.Name + ": " + value);
+            if (name == "perspective-origin" && s.GetPropertyValue("perspective") == "none") continue;
+            if (value != InitialText(name)) (unsupported ??= new()).Add(name + ": " + value);
         }
         if (unsupported != null) Fail(e, "properties", string.Join("; ", unsupported));
         var keywordProperties = RuntimeCapabilities.KeywordProperties;
