@@ -10,6 +10,13 @@ namespace NecronomiDom.Css.Om
         {
             EnsureWritable();
             if (!_propertyGrammar || _descriptorRule == "position-try" || !double.IsFinite(x) || !double.IsFinite(y)) return;
+            var previous = GetSpecifiedValue("transform");
+            if (previous is CssListValue { Separator: CssListSeparator.Space, Items.Count: 1 } list) previous = list.Items[0];
+            // Serialized CSS rounds numbers; compare the stored coordinates rather than their text.
+            if (GetPropertyPriority("transform").Length == 0 &&
+                previous is CssFunctionValue { Name: "translate", Arguments: CssListValue { Separator: CssListSeparator.Comma, Items.Count: 2 } args } &&
+                args.Items[0] is CssDimensionValue { Unit: "px" } previousX && previousX.Value.Equals(x) &&
+                args.Items[1] is CssDimensionValue { Unit: "px" } previousY && previousY.Value.Equals(y)) return;
             var arguments = new CssListValue([new CssDimensionValue(x, "px"), new CssDimensionValue(y, "px")], CssListSeparator.Comma);
             var value = new CssListValue([new CssFunctionValue("translate", arguments)], CssListSeparator.Space);
             SetTypedProperty("transform", value);
