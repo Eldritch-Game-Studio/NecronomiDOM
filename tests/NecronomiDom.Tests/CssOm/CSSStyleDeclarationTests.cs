@@ -1,6 +1,7 @@
 using System.Linq;
 using NecronomiDom.Css;
 using NecronomiDom.Css.Om;
+using NecronomiDom.Css.Values;
 using NecronomiDom.Dom;
 using NUnit.Framework;
 
@@ -201,6 +202,84 @@ namespace NecronomiDom.Tests.CssOm
             Assert.That(typed.GetPropertyValue("transform"), Is.EqualTo(parsed.GetPropertyValue("transform")));
             typed.SetPixelTranslation(double.NaN, 0);
             Assert.That(typed.GetPropertyValue("transform"), Is.EqualTo(parsed.GetPropertyValue("transform")));
+        }
+        [Test]
+        public void PixelTranslationOnlyNotifiesForChangedInlineValues()
+        {
+            var style = CSSStyleDeclaration.Parse("transform: translate(12.5px, -3px)");
+            var beforeChanges = 0;
+            var changes = 0;
+            style.BeforeChange = () => beforeChanges++;
+            style.Changed = () => changes++;
+            style.SetPixelTranslation(12.5, -3);
+            style.SetPixelTranslation(12.5, -3);
+            Assert.That(beforeChanges, Is.Zero);
+            Assert.That(changes, Is.Zero);
+            style.SetPixelTranslation(13, -3);
+            Assert.That(beforeChanges, Is.EqualTo(1));
+            Assert.That(changes, Is.EqualTo(1));
+            style.SetPixelTranslation(13, -3);
+            Assert.That(changes, Is.EqualTo(1));
+            style.SetProperty("transform", "translate(13px, -3px)", "important");
+            style.SetPixelTranslation(13, -3);
+            Assert.That(style.GetPropertyPriority("transform"), Is.Empty);
+            Assert.That(beforeChanges, Is.EqualTo(3));
+            Assert.That(changes, Is.EqualTo(3));
+        }
+        [Test]
+        public void UnchangedPixelTranslationDoesNotQueueStyleMutationRecords()
+        {
+            var document = new Document().Implementation.CreateHTMLDocument();
+            var element = (HTMLElement)document.CreateElement("div");
+            var observer = new MutationObserver((_, _) => { });
+            observer.Observe(element, new MutationObserverInit { Attributes = true, AttributeOldValue = true });
+            element.Style.SetPixelTranslation(12.5, -3);
+            Assert.That(observer.TakeRecords(), Has.Count.EqualTo(1));
+            element.Style.SetPixelTranslation(12.5, -3);
+            element.Style.SetPixelTranslation(double.NaN, 0);
+            element.Style.SetPixelTranslation(0, double.PositiveInfinity);
+            element.Style.SetPixelTranslation(double.NegativeInfinity, 0);
+            Assert.That(observer.TakeRecords(), Is.Empty);
+            element.Style.SetPixelTranslation(12.5, -4);
+            var records = observer.TakeRecords();
+            Assert.That(records, Has.Count.EqualTo(1));
+            Assert.That(records[0].OldValue, Is.EqualTo("transform: translate(12.5px, -3px);"));
+            Assert.That(element.Style.GetPropertyValue("transform"), Is.EqualTo("translate(12.5px, -4px)"));
+        }
+        [TestCase("10000.1", 10000.1, 10000.14)]
+        [TestCase("1234567", 1234567d, 1234568d)]
+        public void PixelTranslationComparesExactStoredCoordinates(string initialText, double initial, double replacement)
+        {
+            var style = CSSStyleDeclaration.Parse("transform: translate(" + initialText + "px, " + initialText + "px)");
+            var beforeChanges = 0;
+            var changes = 0;
+            style.BeforeChange = () => beforeChanges++;
+            style.Changed = () => changes++;
+            style.SetPixelTranslation(initial, initial);
+            Assert.That(changes, Is.Zero, "The parsed function is already identical.");
+            style.SetPixelTranslation(replacement, initial);
+            Assert.That(beforeChanges, Is.EqualTo(1));
+            Assert.That(changes, Is.EqualTo(1));
+            AssertCoordinates(replacement, initial);
+            style.SetPixelTranslation(replacement, initial);
+            Assert.That(beforeChanges, Is.EqualTo(1));
+            Assert.That(changes, Is.EqualTo(1));
+            style.SetPixelTranslation(replacement, replacement);
+            Assert.That(beforeChanges, Is.EqualTo(2));
+            Assert.That(changes, Is.EqualTo(2));
+            AssertCoordinates(replacement, replacement);
+            style.SetPixelTranslation(replacement, replacement);
+            Assert.That(beforeChanges, Is.EqualTo(2));
+            Assert.That(changes, Is.EqualTo(2));
+
+            void AssertCoordinates(double x, double y)
+            {
+                var transform = (CssListValue)style.GetSpecifiedValue("transform")!;
+                var function = (CssFunctionValue)transform.Items[0];
+                var arguments = (CssListValue)function.Arguments!;
+                Assert.That(((CssDimensionValue)arguments.Items[0]).Value, Is.EqualTo(x));
+                Assert.That(((CssDimensionValue)arguments.Items[1]).Value, Is.EqualTo(y));
+            }
         }
     }
 }
