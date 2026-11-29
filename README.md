@@ -306,6 +306,10 @@ against the final border box. Painting retains the existing convex-polygon valid
 paint/hit geometry, including viewport resizing and retained in-place clip updates. Parsed string
 `polygon(...)` values remain supported through the existing CSS API.
 
+With linear composition, a HUD document's offscreen target is bounded by its visible paint.
+Fully transparent box fills and borders retain layout, hit testing and animation state without
+forcing a full-screen capture.
+
 
 ### `DocumentHost` settings (C# names)
 

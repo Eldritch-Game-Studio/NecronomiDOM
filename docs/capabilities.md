@@ -142,8 +142,6 @@ Implementation: [Layout/FlowLayout.Scroll.cs](../addons/necronomidom/core/Layout
 
 Finite computed opacity and genuine 2D affine transforms only; no 3D/perspective. Translate z must be zero, scale z one, rotation about z only. Transform-origin z zero. Content-box/fill-box transform references rejected. Independent inline compositing unavailable.
 
-Native composition targets are bounded by visible paint. Fully transparent box fills and borders retain their layout, hit testing and animation state without enlarging the offscreen surface.
-
 Implementation: [Layout/BoxTransformResolver.cs](../addons/necronomidom/core/Layout/BoxTransformResolver.cs), [Layout/FlowLayout.Opacity.cs](../addons/necronomidom/core/Layout/FlowLayout.Opacity.cs), [Layout/FlowLayout.InlineFragments.cs](../addons/necronomidom/core/Layout/FlowLayout.InlineFragments.cs).
 
 ### Replaced images
