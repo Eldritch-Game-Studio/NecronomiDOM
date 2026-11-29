@@ -139,10 +139,10 @@ public partial class DocumentPaint
                 case (BoxRun run, NativeBoxPaint item):
                     var prior = (BoxRun)binding.Run;
                     if (prior.Style != run.Style) { WriteBoxStyle(binding.StyleRow, run.Style); stylesChanged = true; }
-                    var rect = BoxPaintRect(run);
-                    if (BoxPaintRect(prior) != rect)
+                    var rect = BoxGeometry.PaintRect(run);
+                    if (BoxGeometry.PaintRect(prior) != rect)
                     {
-                        item.Batch.SetInstanceTransform2D(binding.Slot, BoxTransform(rect));
+                        item.Batch.SetInstanceTransform2D(binding.Slot, BoxGeometry.Transform(rect));
                         item.Batch.SetInstanceCustomData(binding.Slot, BoxCustomData(binding.StyleRow, rect.Size.X, rect.Size.Y));
                         _changedBatches.Add(item);
                     }
@@ -156,7 +156,7 @@ public partial class DocumentPaint
             foreach (var binding in _retainedBindings)
                 if (ReferenceEquals(binding.Item, item) && binding.Run is BoxRun box)
                 {
-                    var rect = BoxPaintRect(box);
+                    var rect = BoxGeometry.PaintRect(box);
                     if (rect.HasArea()) bounds = bounds.HasArea() ? bounds.Merge(rect) : rect;
                 }
             item.PaintBounds = bounds;

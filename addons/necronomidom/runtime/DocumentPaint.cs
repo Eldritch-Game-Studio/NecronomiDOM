@@ -170,8 +170,8 @@ public partial class DocumentPaint : Node2D
             int firstStyleRow = styleRow;
             for (int j = i; j < end; j++)
             {
-                var rect = BoxPaintRect((BoxRun)list.Runs[j]);
-                multi.SetInstanceTransform2D(j - i, BoxTransform(rect));
+                var rect = BoxGeometry.PaintRect((BoxRun)list.Runs[j]);
+                multi.SetInstanceTransform2D(j - i, BoxGeometry.Transform(rect));
                 multi.SetInstanceCustomData(j - i, BoxCustomData(styleRow++, rect.Size.X, rect.Size.Y));
                 if (rect.HasArea()) bounds = bounds.HasArea() ? bounds.Merge(rect) : rect;
                 BoxInstanceCount++;
@@ -200,16 +200,19 @@ public partial class DocumentPaint : Node2D
         _backgrounds?.EndRebuild();
         _gradients?.EndRebuild();
     }
-    // Keep transparent layout runs and their retained slots, but give a box with no ink
-    // a degenerate quad so neither rasterization nor isolation bounds cover its layout rectangle.
-    private static Rect2 BoxPaintRect(BoxRun box)
+    private static class BoxGeometry
     {
-        if (box.Style.Background.A == 0 && box.Style.Border.A == 0) return default;
-        var b = box.Bounds;
-        return new Rect2((float)b.X, (float)b.Y, (float)b.Width, (float)b.Height);
+        // Keep transparent layout runs and their retained slots, but give a box with no ink
+        // a degenerate quad so neither rasterization nor isolation bounds cover its layout rectangle.
+        public static Rect2 PaintRect(BoxRun box)
+        {
+            if (box.Style.Background.A == 0 && box.Style.Border.A == 0) return default;
+            var b = box.Bounds;
+            return new Rect2((float)b.X, (float)b.Y, (float)b.Width, (float)b.Height);
+        }
+        public static Transform2D Transform(Rect2 rect) =>
+            new(new Vector2(rect.Size.X, 0), new Vector2(0, rect.Size.Y), rect.GetCenter());
     }
-    private static Transform2D BoxTransform(Rect2 rect) =>
-        new(new Vector2(rect.Size.X, 0), new Vector2(0, rect.Size.Y), rect.GetCenter());
 
     // x=style row, y=empty clip chain, zw=local box dimensions. Never use modulate for indices.
     private static Color BoxCustomData(int styleRow, double width, double height) => new(styleRow, 0, (float)width, (float)height);
