@@ -55,7 +55,7 @@ Movement and feedback are driven by C# updating the DOM, not CSS keyframe animat
 
 - **DOM**: elements, attributes, events (`click`, pointer, keyboard, focus, input), `MutationObserver`, custom
   elements, shadow roots in the DOM API, CSSOM and CSS Typed OM from C#; a selector-based API and signals from
-  GDScript.
+  GDScript. Class membership reads and forced toggles that leave membership unchanged avoid allocating token lists.
 - **HTML**: standards-based parsing (a patched copy of [AngleSharp](https://github.com/AngleSharp/AngleSharp)); no
   scripting, no network.
 - **CSS**: selectors (including `:is`, `:where`, `:not`, `:has`, `:focus-visible`, `:hover`), custom properties,

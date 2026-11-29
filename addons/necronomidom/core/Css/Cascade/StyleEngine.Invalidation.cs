@@ -199,25 +199,11 @@ namespace NecronomiDom.Css.Cascade
                 while (start < from.Length && DOMTokenList.IsSpace(from[start])) start++;
                 int end = start;
                 while (end < from.Length && !DOMTokenList.IsSpace(from[end])) end++;
-                if (end > start && !HasToken(to, from.AsSpan(start, end - start)))
+                if (end > start && !DOMTokenList.HasToken(to.AsSpan(), from.AsSpan(start, end - start)))
                 {
                     changed = true;
                     if (_nonSubjectClasses.Contains(from.Substring(start, end - start))) return true;
                 }
-                start = end;
-            }
-            return false;
-        }
-        private static bool HasToken(string? classes, ReadOnlySpan<char> token)
-        {
-            if (classes == null) return false;
-            int start = 0;
-            while (start < classes.Length)
-            {
-                while (start < classes.Length && DOMTokenList.IsSpace(classes[start])) start++;
-                int end = start;
-                while (end < classes.Length && !DOMTokenList.IsSpace(classes[end])) end++;
-                if (classes.AsSpan(start, end - start).SequenceEqual(token)) return true;
                 start = end;
             }
             return false;
