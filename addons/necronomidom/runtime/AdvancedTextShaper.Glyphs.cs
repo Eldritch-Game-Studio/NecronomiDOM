@@ -28,7 +28,12 @@ public sealed partial class AdvancedTextShaper
                 _trackingScalars.Add(Rune.GetUnicodeCategory(rune) != UnicodeCategory.Format);
         }
         var glyphs = _server.ShapedTextGetGlyphs(shaped);
+#if NECRONOMIDOM_GDEXTENSION
+        using var ownedGlyphs = glyphs;
+#else
+        // GodotSharp disposes the underlying untyped array.
         using var ownedGlyphs = (Godot.Collections.Array)glyphs;
+#endif
         int glyphCount = glyphs.Count;
         NativePositionedGlyph[]? positions = null;
         try
