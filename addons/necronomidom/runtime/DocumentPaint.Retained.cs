@@ -139,13 +139,11 @@ public partial class DocumentPaint
                 case (BoxRun run, NativeBoxPaint item):
                     var prior = (BoxRun)binding.Run;
                     if (prior.Style != run.Style) { WriteBoxStyle(binding.StyleRow, run.Style); stylesChanged = true; }
-                    if (prior.Bounds != run.Bounds)
+                    var rect = BoxPaintRect(run);
+                    if (BoxPaintRect(prior) != rect)
                     {
-                        var b = run.Bounds;
-                        var rect = new Rect2((float)b.X, (float)b.Y, (float)b.Width, (float)b.Height);
-                        item.Batch.SetInstanceTransform2D(binding.Slot, new Transform2D(
-                            new Vector2((float)b.Width, 0), new Vector2(0, (float)b.Height), rect.GetCenter()));
-                        item.Batch.SetInstanceCustomData(binding.Slot, BoxCustomData(binding.StyleRow, b.Width, b.Height));
+                        item.Batch.SetInstanceTransform2D(binding.Slot, BoxTransform(rect));
+                        item.Batch.SetInstanceCustomData(binding.Slot, BoxCustomData(binding.StyleRow, rect.Size.X, rect.Size.Y));
                         _changedBatches.Add(item);
                     }
                     break;
@@ -154,13 +152,12 @@ public partial class DocumentPaint
         }
         foreach (var item in _changedBatches)
         {
-            bool first = true; Rect2 bounds = default;
+            Rect2 bounds = default;
             foreach (var binding in _retainedBindings)
                 if (ReferenceEquals(binding.Item, item) && binding.Run is BoxRun box)
                 {
-                    var b = box.Bounds;
-                    var rect = new Rect2((float)b.X, (float)b.Y, (float)b.Width, (float)b.Height);
-                    bounds = first ? rect : bounds.Merge(rect); first = false;
+                    var rect = BoxPaintRect(box);
+                    if (rect.HasArea()) bounds = bounds.HasArea() ? bounds.Merge(rect) : rect;
                 }
             item.PaintBounds = bounds;
             item.Batch.CustomAabb = new Aabb(new Vector3(bounds.Position.X, bounds.Position.Y, 0),
