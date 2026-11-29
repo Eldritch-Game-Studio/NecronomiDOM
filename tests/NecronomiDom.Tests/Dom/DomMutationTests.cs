@@ -55,6 +55,34 @@ namespace NecronomiDom.Tests.Dom
             Assert.Throws<DomException>(() => element.Dataset["a-b"] = "bad");
         }
         [Test]
+        public void ForcedClassToggleOnlyNormalizesWhenMembershipChanges()
+        {
+            var element = Html().Body!;
+            const string authored = " \tPanel\0-x\r\nhidden\fPanel\0-x\u00a0other  hidden\t";
+            element.ClassName = authored;
+            var tokens = element.ClassList;
+            var observer = new MutationObserver((_, _) => { });
+            observer.Observe(element, new MutationObserverInit { Attributes = true, AttributeOldValue = true });
+
+            Assert.That(tokens.Contains("Panel\0-x"), Is.True);
+            Assert.That(tokens.Contains("panel\0-x"), Is.False);
+            Assert.That(tokens.Contains("other"), Is.False);
+            Assert.That(tokens.Contains(""), Is.False);
+            Assert.That(tokens.Toggle("hidden", true), Is.True);
+            Assert.That(tokens.Toggle("other", false), Is.False);
+            Assert.Throws<DomException>(() => tokens.Toggle("hidden other", false));
+            Assert.That(element.ClassName, Is.EqualTo(authored));
+            Assert.That(observer.TakeRecords(), Is.Empty);
+
+            Assert.That(tokens.Toggle("hidden", false), Is.False);
+            Assert.That(element.ClassName, Is.EqualTo("Panel\0-x Panel\0-x\u00a0other"));
+            Assert.That(observer.TakeRecords()[0].OldValue, Is.EqualTo(authored));
+            element.ClassName = "hidden";
+            Assert.That(tokens.Contains("hidden"), Is.True);
+            Assert.That(tokens.Toggle("hidden"), Is.False);
+            Assert.That(element.ClassName, Is.Empty);
+        }
+        [Test]
         public void NormalizeSplitAndPositionUseTreeOrder()
         {
             var doc = Html(); var parent = doc.Body!; var text = doc.CreateTextNode("ab"); parent.Append(text, "", "cd");

@@ -15,7 +15,7 @@ namespace NecronomiDom.Dom
         public string? Item(int index) { var tokens = Parse(Value); return index >= 0 && index < tokens.Count ? tokens[index] : null; }
         [System.Runtime.CompilerServices.IndexerName("Indexed")]
         public string? this[int index] => Item(index);
-        public bool Contains(string token) => Parse(Value).Contains(token);
+        public bool Contains(string token) => HasToken(Value.AsSpan(), token.AsSpan());
         private static void Validate(string token)
         {
             if (token.Length == 0) throw DomException.Syntax("Empty token.");
@@ -35,7 +35,10 @@ namespace NecronomiDom.Dom
         }
         public bool Toggle(string token, bool? force = null)
         {
-            Validate(token); var tokens = Parse(Value); var contains = tokens.Contains(token);
+            Validate(token);
+            var value = Value;
+            if (force is bool requested && HasToken(value.AsSpan(), token.AsSpan()) == requested) return requested;
+            var tokens = Parse(value); var contains = tokens.Contains(token);
             if (contains) { if (force != true) { tokens.Remove(token); Update(tokens); return false; } return true; }
             if (force != false) { tokens.Add(token); Update(tokens); return true; } return false;
         }
@@ -55,6 +58,20 @@ namespace NecronomiDom.Dom
             return Names.AsciiLower(token) is "stylesheet" or "alternate" or "preload" or "icon";
         }
         internal static bool IsSpace(char c) => c is ' ' or '\t' or '\n' or '\r' or '\f';
+        internal static bool HasToken(ReadOnlySpan<char> text, ReadOnlySpan<char> token)
+        {
+            if (token.IsEmpty) return false;
+            var start = 0;
+            while (start < text.Length)
+            {
+                while (start < text.Length && IsSpace(text[start])) start++;
+                var end = start;
+                while (end < text.Length && !IsSpace(text[end])) end++;
+                if (text[start..end].SequenceEqual(token)) return true;
+                start = end;
+            }
+            return false;
+        }
         internal static List<string> Parse(string text)
         {
             var result = new List<string>(); var start = 0;
