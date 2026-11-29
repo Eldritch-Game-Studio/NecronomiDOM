@@ -7,6 +7,9 @@ namespace NecronomiDom.Runtime;
 [GodotClass]
 internal partial class LinearDocumentComposite : PolygonComposite
 {
+    private static readonly StringName DestinationLinearParameter = new("destination_linear");
+    private bool? _destinationLinear;
+
     /// <summary>The scene-colour read for this composite. It copies only the area the composite draws, and nothing
     /// while it paints nothing: the shader samples the destination only inside its own quad.</summary>
     private readonly BackBufferCopy _sceneCopy;
@@ -23,7 +26,12 @@ internal partial class LinearDocumentComposite : PolygonComposite
     }
 
     protected override void ConfigureDeviceCoverage()
-        => CompositeMaterial.SetShaderParameter("destination_linear", GetViewport().UseHdr2D);
+    {
+        bool linear = GetViewport().UseHdr2D;
+        if (_destinationLinear == linear) return;
+        CompositeMaterial.SetShaderParameter(DestinationLinearParameter, linear);
+        _destinationLinear = linear;
+    }
 
     protected override void DeviceCoverageChanged(Rect2 local, bool painted)
     {

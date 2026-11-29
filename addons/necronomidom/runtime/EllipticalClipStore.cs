@@ -15,6 +15,7 @@ public partial class EllipticalClipGroup : PolygonComposite
     private static readonly StringName TopRadiiParameter = new("top_radii");
     private static readonly StringName BottomRadiiParameter = new("bottom_radii");
     private static readonly StringName EmptyParameter = new("empty_clip");
+    private static readonly StringName RasterOriginParameter = new("rect_raster_origin");
     private EllipticalClipGeometry _geometry;
     private bool _initialized;
     private Rect _rasterBounds;
@@ -54,7 +55,7 @@ public partial class EllipticalClipGroup : PolygonComposite
             viewport = parent.GetViewport();
         }
         if (_rasterOrigin == origin) return;
-        CompositeMaterial.SetShaderParameter("rect_raster_origin", origin);
+        CompositeMaterial.SetShaderParameter(RasterOriginParameter, origin);
         _rasterOrigin = origin;
     }
     private static float Float(double value) => PolygonPaint.FiniteFloat(value);
