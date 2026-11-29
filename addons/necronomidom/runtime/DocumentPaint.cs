@@ -170,11 +170,11 @@ public partial class DocumentPaint : Node2D
             int firstStyleRow = styleRow;
             for (int j = i; j < end; j++)
             {
-                var box = (BoxRun)list.Runs[j]; var b = box.Bounds;
-                var rect = new Rect2((float)b.X, (float)b.Y, (float)b.Width, (float)b.Height);
-                multi.SetInstanceTransform2D(j - i, new Transform2D(new Vector2((float)b.Width, 0), new Vector2(0, (float)b.Height), rect.GetCenter()));
-                multi.SetInstanceCustomData(j - i, BoxCustomData(styleRow++, b.Width, b.Height));
-                bounds = j == i ? rect : bounds.Merge(rect); BoxInstanceCount++;
+                var rect = BoxGeometry.PaintRect((BoxRun)list.Runs[j]);
+                multi.SetInstanceTransform2D(j - i, BoxGeometry.Transform(rect));
+                multi.SetInstanceCustomData(j - i, BoxCustomData(styleRow++, rect.Size.X, rect.Size.Y));
+                if (rect.HasArea()) bounds = bounds.HasArea() ? bounds.Merge(rect) : rect;
+                BoxInstanceCount++;
             }
             multi.CustomAabb = new Aabb(new Vector3(bounds.Position.X, bounds.Position.Y, 0), new Vector3(bounds.Size.X, bounds.Size.Y, 0));
             var item2 = new NativeBoxPaint(multi, bounds) { Material = material };
@@ -200,6 +200,20 @@ public partial class DocumentPaint : Node2D
         _backgrounds?.EndRebuild();
         _gradients?.EndRebuild();
     }
+    private static class BoxGeometry
+    {
+        // Keep transparent layout runs and their retained slots, but give a box with no ink
+        // a degenerate quad so neither rasterization nor isolation bounds cover its layout rectangle.
+        public static Rect2 PaintRect(BoxRun box)
+        {
+            if (box.Style.Background.A == 0 && box.Style.Border.A == 0) return default;
+            var b = box.Bounds;
+            return new Rect2((float)b.X, (float)b.Y, (float)b.Width, (float)b.Height);
+        }
+        public static Transform2D Transform(Rect2 rect) =>
+            new(new Vector2(rect.Size.X, 0), new Vector2(0, rect.Size.Y), rect.GetCenter());
+    }
+
     // x=style row, y=empty clip chain, zw=local box dimensions. Never use modulate for indices.
     private static Color BoxCustomData(int styleRow, double width, double height) => new(styleRow, 0, (float)width, (float)height);
     private static bool MatchingContext(PaintRun begin, PaintRun end) => (begin, end) is

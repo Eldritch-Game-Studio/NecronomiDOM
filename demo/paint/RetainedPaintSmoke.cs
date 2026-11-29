@@ -274,6 +274,7 @@ public partial class RetainedPaintSmoke : Godot.Node
         // A hidden or empty linear document drops its device-sized offscreen targets and restores them on show.
         // Runs after the per-frame synchronization sample because its pixel checks read the window back.
         await HiddenDocumentTargets(path);
+        await TransparentCanvasPaint();
         foreach (string warning in warnings) GD.Print("RETAINED_PAINT_SMOKE sync warning: " + warning);
         // Godot reports these only from the main thread while a separate render thread draws real frames.
         bool observable = Rendering && !RenderingServer.IsOnRenderThread();
@@ -540,6 +541,48 @@ public partial class RetainedPaintSmoke : Godot.Node
         Check(empty && mounted.Count == 1 && host.DisplayList.RequiresRasterization && Targets().SetEquals(mounted),
             $"an empty linear document constructs its composite when mounted, not when it first paints ({mounted.Count} mounted targets)");
         host.QueueFree(); layer.QueueFree();
+        await NextFrames(3);
+    }
+
+    private async Task TransparentCanvasPaint()
+    {
+        if (!Rendering) return; // The dummy display has no device extent or pixels.
+        var layer = new CanvasLayer { Layer = 20 };
+        AddChild(layer);
+        var paint = new DocumentPaint { LinearComposition = true };
+        layer.AddChild(paint);
+        using var fonts = new NativeFontFamilies("sans-serif", "", new Godot.Collections.Dictionary<string, string>(), []);
+        using var images = new NativeImageSource { LinearComposition = true };
+        var size = GetViewport().GetVisibleRect().Size;
+        var canvas = new BoxRun(new Rect(0, 0, size.X, size.Y), default);
+        var badge = new BoxRun(new Rect(82, 69, 91, 37), new(new Rgba(.25f, .8f, .4f, .8f), default, 0, 6));
+        var list = new DisplayList();
+        list.Runs.Add(badge);
+        paint.Rebuild(list, fonts, images);
+        byte[]? badgeOnly = await CaptureDocument();
+        list.Runs.Insert(0, canvas);
+        paint.Rebuild(list, fonts, images);
+        var composite = paint.GetChildren().OfType<LinearDocumentComposite>().Single();
+        byte[]? transparent = await CaptureDocument();
+        Check(composite.TargetCapacity.X <= 112 && composite.TargetCapacity.Y <= 64 &&
+            transparent != null && badgeOnly != null && transparent.AsSpan().SequenceEqual(badgeOnly),
+            "transparent canvas keeps the linear backing target bounded by the badge and preserves the pixels");
+
+        int revision = paint.RebuildRevision;
+        list.Runs[0] = canvas with { Style = new(new Rgba(.7f, .15f, .1f, .7f), default, 0, 0) };
+        paint.Rebuild(list, fonts, images);
+        byte[]? opaque = await CaptureDocument();
+        Check(paint.RebuildRevision == revision && composite.DevicePaintBounds.Size.X >= size.X &&
+            opaque != null && transparent != null && !opaque.AsSpan().SequenceEqual(transparent),
+            "retained color changes can give a formerly transparent canvas visible pixels");
+
+        list.Runs[0] = canvas;
+        paint.Rebuild(list, fonts, images);
+        byte[]? restored = await CaptureDocument();
+        Check(composite.DevicePaintBounds.Size.X <= 94 && restored != null && badgeOnly != null &&
+            restored.AsSpan().SequenceEqual(badgeOnly),
+            "returning to transparent restores the original pixels and cropped compositing bounds");
+        layer.QueueFree();
         await NextFrames(3);
     }
 
