@@ -326,6 +326,8 @@ paint/hit geometry, including viewport resizing and retained in-place clip updat
 Font files are borrowed from Godot's resource cache. Hosts shape with private duplicates, so your own
 `GD.Load<FontFile>()` of the same path (a debug console, another control) stays valid while documents load, reload
 and exit.
+The managed shaper retains the positions and metrics needed by layout and paint, and releases the
+temporary TextServer glyph collection once those values have been read.
 
 Stylesheet extensions: `--necronomidom-selection-color` (text selection highlight), `--necronomidom-scrollbar-size`,
 `-inset`, `-radius`, `-track`, `-thumb`, `-thumb-hover` (scrollbar styling), and the application media features
