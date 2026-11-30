@@ -261,6 +261,8 @@ public partial class RetainedPaintSmoke : Godot.Node
         await RetainedNumericText(path);
         // A host that rewrites the same inline styles every frame, as world-anchored labels do, allocates almost nothing.
         await IdleInlineStyleWrites(path);
+        // Background colour plus URL/gradient image with unequal corners must not abort native paint of the document.
+        await UnevenRadiusBackgrounds(path);
         // Opacity, clip, background-image and gradient contexts that appear and disappear across structural rebuilds
         // reuse retained targets.
         await OscillatingIsolationTargets(path);
@@ -368,6 +370,26 @@ public partial class RetainedPaintSmoke : Godot.Node
         Check(host.LayoutRevision == layout && host.PaintRevision == paint && host.GeometryRevision - geometry >= Frames / 2,
             $"absolute inset moves translate the subtree without layout or repaint (layout +{host.LayoutRevision - layout}, paint +{host.PaintRevision - paint}, geometry +{host.GeometryRevision - geometry})");
         Check(moved, "translated descendants land where a fresh layout would place them");
+        host.QueueFree(); layer.QueueFree();
+        await NextFrames(2);
+    }
+
+    private async Task UnevenRadiusBackgrounds(string path)
+    {
+        File.WriteAllText(Path.Combine(_directory, "uneven.html"), "<!doctype html><html><head><style>" +
+            "html,body,div{display:block;margin:0;padding:0;border:0;box-sizing:border-box} html,body{width:100%;height:100%;background-color:#202c39} " +
+            "div{position:absolute;top:40px;width:100px;height:60px} " +
+            "#url{left:40px;border-radius:4px 12px 0 8px;background-color:#336699;background-image:url('" + KeycapUrl() + "');background-size:cover;background-repeat:no-repeat} " +
+            "#grad{left:160px;border-radius:4px 12px 0 8px;background-color:#336699;background-image:linear-gradient(90deg,#ff0000,#0000ff)} " +
+            "#solid{left:280px;background-color:#ff0000}" +
+            "</style></head><body><div id=\"url\"></div><div id=\"grad\"></div><div id=\"solid\"></div></body></html>");
+        var layer = new CanvasLayer(); AddChild(layer);
+        var host = new DocumentHost { DocumentPath = path + "/uneven.html", Size = new Vector2(1280, 720) };
+        layer.AddChild(host);
+        await NextFrames(10);
+        // Two uneven colour layers and the solid sibling; a throwing border run would stop paint before any of them.
+        Check(host.PaintRevision > 0 && host.PaintedBoxCount >= 3 && host.PaintedImageRunCount >= 1,
+            $"uneven-radius colour, image and gradient backgrounds paint with their sibling (boxes {host.PaintedBoxCount}, images {host.PaintedImageRunCount})");
         host.QueueFree(); layer.QueueFree();
         await NextFrames(2);
     }

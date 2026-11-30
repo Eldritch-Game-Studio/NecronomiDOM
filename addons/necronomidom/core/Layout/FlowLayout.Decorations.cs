@@ -4,6 +4,9 @@ namespace NecronomiDom.Layout;
 
 public sealed partial class FlowLayout
 {
+    // Background-colour layers carry no border; native border paint rejects default (null-style) sides.
+    private static readonly BorderSides NoBorders = new(new(0, default, "none"), new(0, default, "none"),
+        new(0, default, "none"), new(0, default, "none"));
     private static bool UniformBorder(BorderSides sides)
     {
         if (sides.Top.Width == 0 && sides.Right.Width == 0 && sides.Bottom.Width == 0 && sides.Left.Width == 0) return true;
