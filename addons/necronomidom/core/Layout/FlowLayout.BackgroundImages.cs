@@ -25,7 +25,7 @@ public sealed partial class FlowLayout
         {
             PaintRun color = UniformCircularCorners(clip.Radii, out double radius)
                 ? new BoxRun(clip.Bounds, new BoxStyle(decoration.Background, default, 0, radius))
-                : new BorderBoxRun(clip.Bounds, decoration.Background, default, clip.Radii);
+                : new BorderBoxRun(clip.Bounds, decoration.Background, NoBorders, clip.Radii);
             _result.Runs.Insert(contentStart++, color);
         }
         if (active && !clip.IsEmpty)

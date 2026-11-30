@@ -23,7 +23,7 @@ public sealed partial class FlowLayout
         {
             PaintRun color = UniformCircularCorners(colorClip.Radii, out double radius)
                 ? new BoxRun(colorClip.Bounds, new BoxStyle(decoration.Background, default, 0, radius))
-                : new BorderBoxRun(colorClip.Bounds, decoration.Background, default, colorClip.Radii);
+                : new BorderBoxRun(colorClip.Bounds, decoration.Background, NoBorders, colorClip.Radii);
             _result.Runs.Insert(contentStart++, color);
         }
         // CSS lists the frontmost image first; display runs paint back to front.
