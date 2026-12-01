@@ -1,5 +1,5 @@
 shader_type canvas_item;
-render_mode unshaded;
+render_mode unshaded, blend_premul_alpha;
 uniform sampler2D styles : filter_nearest, repeat_disable;
 varying flat vec4 box_data;
 void vertex() { box_data = INSTANCE_CUSTOM; }
@@ -15,8 +15,13 @@ void fragment() {
     vec2 size = box_data.zw;
     float radius = min(metrics.y, min(size.x, size.y) * 0.5);
     float distance = rounded_box(UV * size, size, radius);
-    float coverage = 1.0 - smoothstep(-0.5, 0.5, distance);
-    float interior = 1.0 - smoothstep(-0.5, 0.5, distance + metrics.x);
-    vec4 fill = mix(border, bg, interior);
-    COLOR = vec4(fill.rgb, fill.a * coverage);
+    // Distance is in CSS pixels; derivatives keep the ramp one device pixel wide.
+    float aa = max(fwidth(distance), 1e-4) * 0.5;
+    float coverage = 1.0 - smoothstep(-aa, aa, distance);
+    float interior = 1.0 - smoothstep(-aa, aa, distance + metrics.x);
+    bg.rgb *= bg.a;
+    border.rgb *= border.a;
+    // An absent border must not introduce its default currentcolor at the edge.
+    vec4 fill = metrics.x > 0.0 ? mix(border, bg, interior) : bg;
+    COLOR = fill * coverage;
 }
