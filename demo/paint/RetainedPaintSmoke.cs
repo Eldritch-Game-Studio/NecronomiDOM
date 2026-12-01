@@ -277,6 +277,7 @@ public partial class RetainedPaintSmoke : Godot.Node
         // Runs after the per-frame synchronization sample because its pixel checks read the window back.
         await HiddenDocumentTargets(path);
         await TransparentCanvasPaint();
+        await ScaledRoundedBoxEdges(path);
         foreach (string warning in warnings) GD.Print("RETAINED_PAINT_SMOKE sync warning: " + warning);
         // Godot reports these only from the main thread while a separate render thread draws real frames.
         bool observable = Rendering && !RenderingServer.IsOnRenderThread();
@@ -562,6 +563,55 @@ public partial class RetainedPaintSmoke : Godot.Node
         await NextFrames(1);
         Check(empty && mounted.Count == 1 && host.DisplayList.RequiresRasterization && Targets().SetEquals(mounted),
             $"an empty linear document constructs its composite when mounted, not when it first paints ({mounted.Count} mounted targets)");
+        host.QueueFree(); layer.QueueFree();
+        await NextFrames(3);
+    }
+
+    private async Task ScaledRoundedBoxEdges(string path)
+    {
+        File.WriteAllText(Path.Combine(_directory, "box-edges.html"), "<!doctype html><html><head><style>" +
+            "html,body,div{display:block;margin:0;padding:0;border:0;box-sizing:border-box} " +
+            "html,body{width:100%;height:100%;background-color:rgb(22,56,72);color:rgb(245,232,204)} " +
+            ".scale{position:absolute;top:0;width:1040px;height:460px;transform-origin:0 0;transform:scale(.3826)} " +
+            ".pool{position:absolute;left:178.5px;top:0;width:208px;height:377px;border-radius:420px;background-color:rgba(255,206,138,.05)} " +
+            "#matched .pool{border-color:rgba(255,206,138,.05)} #opaque .pool{background-color:rgb(255,206,138)} " +
+            "#bordered .pool{background-color:blue;border:8px solid rgba(255,0,0,0)}" +
+            "</style></head><body><div class=\"scale\" style=\"left:0\"><div class=\"pool\"></div></div>" +
+            "<div id=\"matched\" class=\"scale\" style=\"left:240px\"><div class=\"pool\"></div></div>" +
+            "<div id=\"opaque\" class=\"scale\" style=\"left:480px\"><div class=\"pool\"></div></div>" +
+            "<div id=\"bordered\" class=\"scale\" style=\"left:720px\"><div class=\"pool\"></div></div></body></html>");
+        var layer = new CanvasLayer { Layer = 20 }; AddChild(layer);
+        var host = new DocumentHost { DocumentPath = path + "/box-edges.html", Size = new Vector2(1280, 720), LinearComposition = true };
+        layer.AddChild(host);
+        await NextFrames(10);
+        host.FlushPendingLayout();
+        await CaptureDocument();
+        Check(host.DisplayList.Runs.OfType<BoxRun>().Any(run => run.Style.BorderWidth == 0 && run.Style.Radius > 0),
+            "fractionally scaled linear fixture uses borderless rounded BoxRuns");
+        if (Rendering)
+        {
+            using var image = GetViewport().GetTexture().GetImage();
+            Color backdrop = image.GetPixel(20, 70), fill = image.GetPixel(108, 70);
+            bool bounded = true, matches = true;
+            for (int y = 0; y < 148; y++)
+            for (int x = 64; x < 152; x++)
+            {
+                Color pixel = image.GetPixel(x, y);
+                bounded &= pixel.R8 >= backdrop.R8 - 1 && pixel.R8 <= fill.R8 + 1
+                    && pixel.G8 >= backdrop.G8 - 1 && pixel.G8 <= fill.G8 + 1
+                    && pixel.B8 >= backdrop.B8 - 1 && pixel.B8 <= fill.B8 + 1;
+                matches &= Near(pixel, image.GetPixel(x + 240, y));
+            }
+            Check(fill.R8 > backdrop.R8 + 10 && bounded,
+                $"borderless rounded edge stays between backdrop and translucent fill (backdrop={backdrop}, fill={fill})");
+            Check(matches, "zero-width border ignores currentcolor, matching a border-color-equals-fill box");
+            Color edge = image.GetPixel(548, 70), solid = image.GetPixel(588, 70);
+            Check(edge.R8 > backdrop.R8 + 10 && edge.R8 < solid.R8 - 10,
+                $"AA spans a screen pixel at scale .3826 (edge={edge}, solid={solid})");
+            Color innerEdge = image.GetPixel(791, 70);
+            Check(innerEdge.R8 <= backdrop.R8 + 1 && innerEdge.B8 > backdrop.B8 + 10,
+                $"transparent red border cannot tint the blue fill's AA transition ({innerEdge})");
+        }
         host.QueueFree(); layer.QueueFree();
         await NextFrames(3);
     }
