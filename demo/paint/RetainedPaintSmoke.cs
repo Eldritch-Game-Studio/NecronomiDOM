@@ -181,6 +181,12 @@ public partial class RetainedPaintSmoke : Godot.Node
         _sourceFont = GD.Load<FontFile>(_host.FontPath) ?? throw new InvalidOperationException("Missing fixture font.");
         layer.AddChild(_host);
         await NextFrames(10);
+        if (OS.GetCmdlineUserArgs().Contains("--linear-composition-only"))
+        {
+            _host.Visible = false;
+            await FractionalLinearComposition(path);
+            return;
+        }
         await Settle(1280);
         await NextFrames(10);
 
@@ -278,6 +284,7 @@ public partial class RetainedPaintSmoke : Godot.Node
         await HiddenDocumentTargets(path);
         await TransparentCanvasPaint();
         await ScaledRoundedBoxEdges(path);
+        await FractionalLinearComposition(path);
         foreach (string warning in warnings) GD.Print("RETAINED_PAINT_SMOKE sync warning: " + warning);
         // Godot reports these only from the main thread while a separate render thread draws real frames.
         bool observable = Rendering && !RenderingServer.IsOnRenderThread();

@@ -163,8 +163,8 @@ public partial class PolygonComposite : Node2D
             DeviceCoverageChanged(default, false); return;
         }
         // One physical pixel covers raster/coverage fringe, independent of CSS scale or DPR.
-        Vector2 origin = new(MathF.Floor(painted.Position.X) - 1, MathF.Floor(painted.Position.Y) - 1);
-        Vector2 end = new(MathF.Ceiling(painted.End.X) + 1, MathF.Ceiling(painted.End.Y) + 1);
+        Vector2 origin = new(MathF.Max(0, MathF.Floor(painted.Position.X) - 1), MathF.Max(0, MathF.Floor(painted.Position.Y) - 1));
+        Vector2 end = new(MathF.Min(physicalSize.X, MathF.Ceiling(painted.End.X) + 1), MathF.Min(physicalSize.Y, MathF.Ceiling(painted.End.Y) + 1));
         var required = new Vector2I(checked((int)(end.X - origin.X)), checked((int)(end.Y - origin.Y)));
         if (required.X <= 0 || required.Y <= 0) throw new InvalidOperationException("Non-empty isolation context has no device paint extent.");
         if (required.X > _capacity.X || required.Y > _capacity.Y)

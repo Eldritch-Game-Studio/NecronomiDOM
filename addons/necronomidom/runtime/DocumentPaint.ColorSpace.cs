@@ -14,7 +14,7 @@ public partial class DocumentPaint
     /// <summary>Constructs the linear composite on the first rebuild, even one that paints nothing: a SubViewport
     /// constructor waits for the render thread, so a document mounted empty (or hidden) pays it when mounted, not on
     /// the frame it first reveals content. Until then it is a minimum-size, invisible target. Its scene copy is added
-    /// first so it draws first, and covers only what the composite draws (none while nothing paints).</summary>
+    /// first so it draws first, and follows the composite's guarded device coverage (none while nothing paints).</summary>
     private void EnsureLinearDocument()
     {
         if (!LinearComposition || _linearDocument != null) return;
