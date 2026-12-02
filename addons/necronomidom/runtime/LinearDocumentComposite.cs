@@ -10,12 +10,12 @@ internal partial class LinearDocumentComposite : PolygonComposite
     private static readonly StringName DestinationLinearParameter = new("destination_linear");
     private bool? _destinationLinear;
 
-    /// <summary>The scene-colour read for this composite. It copies only the area the composite draws, and nothing
-    /// while it paints nothing: the shader samples the destination only inside its own quad.</summary>
+    /// <summary>The scene-colour read uses integral device bounds, with a two-pixel guard for the renderer's
+    /// position/extent conversion. BackBufferCopy clips the guarded region to the physical destination.</summary>
     private readonly BackBufferCopy _sceneCopy;
 
-    /// <summary><paramref name="sceneCopy"/> must be an identity-transform sibling drawn before this composite, so
-    /// both share one local space and the copy completes before the composite samples it.</summary>
+    /// <summary><paramref name="sceneCopy"/> must be a sibling drawn before this composite, in the same viewport.
+    /// Its transform is neutralized without making it top-level (which would change draw order).</summary>
     internal LinearDocumentComposite(BackBufferCopy sceneCopy)
     {
         LinearTarget = true;
@@ -35,7 +35,16 @@ internal partial class LinearDocumentComposite : PolygonComposite
 
     protected override void DeviceCoverageChanged(Rect2 local, bool painted)
     {
-        if (painted && _sceneCopy.Rect != local) _sceneCopy.Rect = local;
+        if (painted)
+        {
+            // Keep both Rect and its effective canvas transform in device space. Inverse-transforming the
+            // quad into CSS space loses copy texels through float round trips and integer truncation;
+            // renderers that consume the untransformed copy rectangle also require physical coordinates.
+            Transform2D transform = _sceneCopy.GetViewportTransform().AffineInverse();
+            if (_sceneCopy.GetGlobalTransform() != transform) _sceneCopy.GlobalTransform = transform;
+            Rect2 copy = DevicePaintBounds.Grow(2);
+            if (_sceneCopy.Rect != copy) _sceneCopy.Rect = copy;
+        }
         if (_sceneCopy.Visible != painted) _sceneCopy.Visible = painted;
     }
 }

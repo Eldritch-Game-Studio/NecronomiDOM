@@ -11,8 +11,12 @@ vec3 encode_srgb(vec3 c) {
 }
 void fragment() {
     // The HDR isolation texture is already linear and premultiplied. Never decode it again.
-    vec4 source = textureLod(TEXTURE, UV, 0.0);
-    vec4 destination = textureLod(scene_color, SCREEN_UV, 0.0);
+    vec2 source_uv = clamp(UV, TEXTURE_PIXEL_SIZE * 0.5, vec2(1.0) - TEXTURE_PIXEL_SIZE * 0.5);
+    vec4 source = textureLod(TEXTURE, source_uv, 0.0);
+    // A transparent isolation texel must not rewrite the scene, even outside initialized copy texels.
+    if (source.a <= 0.0) discard;
+    vec2 scene_uv = clamp(SCREEN_UV, SCREEN_PIXEL_SIZE * 0.5, vec2(1.0) - SCREEN_PIXEL_SIZE * 0.5);
+    vec4 destination = textureLod(scene_color, scene_uv, 0.0);
     vec3 background = destination_linear ? destination.rgb : decode_srgb(destination.rgb);
     vec3 result = source.rgb + background * (1.0 - source.a);
     COLOR = vec4(destination_linear ? result : encode_srgb(result), source.a + destination.a * (1.0 - source.a));
