@@ -97,6 +97,7 @@ public partial class Demo
             await Click("accept-1");
             Check(_model.TrackerTitle == "Lights in the marsh", "disabled action rejects real pointer activation");
             if (full) await RunAuthoringSmoke();
+            await CheckControllerTextNavigation();
             GD.Print($"smoke: layout={_host.LayoutRevision} boxes={_host.PaintedBoxCount} text={_host.PaintedTextRunCount} backend={_host.TextBackend}");
         }
         catch (Exception error) { _smokeFailures++; GD.PushError(error.ToString()); }
