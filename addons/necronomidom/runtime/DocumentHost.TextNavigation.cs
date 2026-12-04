@@ -33,7 +33,7 @@ public partial class DocumentHost
             strength.X = Math.Max(strength.X, value.X); strength.Y = Math.Max(strength.Y, value.Y);
             strength.Z = Math.Max(strength.Z, value.Z); strength.W = Math.Max(strength.W, value.W);
         }
-        return new Vector2(strength.Y - strength.X, strength.W - strength.Z);
+        return new Vector2(strength.Y - strength.X, strength.Z - strength.W);
     }
 
     private void NavigationControllerConnectionChanged(long device, bool connected)
