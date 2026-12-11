@@ -109,8 +109,9 @@ public partial class DocumentHost
                 foreach (var update in _inlinePolygonPaintUpdates)
                     _backgroundColorBefore[update.Element] = update.Fill.Color;
             }
-            else if (_inlinePositionUpdates.Count != 0 || textChanged)
+            else if (_inlinePositionUpdates.Count != 0 || textChanged || _inlineTransformUpdates.Count > 1)
             {
+                // Each UpdateTransform refits all isolation targets; batch multiple changes into one fit.
                 if (!_paint.TryUpdateRetained(DisplayList, _shaper!, _images!)) return false;
             }
             else
