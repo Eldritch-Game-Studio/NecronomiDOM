@@ -75,10 +75,55 @@ public sealed class NativeImageSource : IImageSource, IBackgroundImageSource, ID
         }
         return (texture, new Rect(run.Source.X * sx, run.Source.Y * sy, run.Source.Width * sx, run.Source.Height * sy));
     }
-    private static void LinearPremultiply(Image image)
+    private static readonly Lazy<(float[] Linear, float[] Unit)> ByteChannels = new(ReadByteChannels);
+
+    // One pixel per byte value through the exact conversion, so table and per-pixel results are bit-identical.
+    private static (float[], float[]) ReadByteChannels()
+    {
+        var bytes = new byte[256 * 4];
+        for (int value = 0; value < 256; value++)
+        { bytes[value * 4] = (byte)value; bytes[value * 4 + 1] = (byte)value; bytes[value * 4 + 3] = 255; }
+        using var image = Image.CreateFromData(256, 1, false, Image.Format.Rgba8, Packed.Bytes(bytes));
+        image.Convert(Image.Format.Rgbaf);
+        byte[] data = Packed.ToBytes(image.GetData());
+        var pixels = MemoryMarshal.Cast<byte, float>(data.AsSpan());
+        float[] linear = new float[256], unit = new float[256];
+        for (int value = 0; value < 256; value++)
+        {
+            unit[value] = pixels[value * 4 + 1];
+            linear[value] = new Color(pixels[value * 4], 0, 0).SrgbToLinear().R;
+        }
+        return (linear, unit);
+    }
+
+    internal static void LinearPremultiply(Image image)
     {
         // Decode before premultiplication/filtering, without the 8-bit linear quantization
         // of Image.SrgbToLinear(). Float textures have no automatic sRGB sampler decode.
+        if (image.GetFormat() is Image.Format.L8 or Image.Format.La8 or Image.Format.Rgb8 or Image.Format.Rgba8)
+        {
+            image.Convert(Image.Format.Rgba8);
+            byte[] source = Packed.ToBytes(image.GetData());
+            var (linear, unit) = ByteChannels.Value;
+            var output = new byte[source.Length * sizeof(float)];
+            var channels = MemoryMarshal.Cast<byte, float>(output.AsSpan());
+            for (int i = 0; i + 3 < source.Length; i += 4)
+            {
+                float alpha = unit[source[i + 3]];
+                channels[i] = linear[source[i]] * alpha;
+                channels[i + 1] = linear[source[i + 1]] * alpha;
+                channels[i + 2] = linear[source[i + 2]] * alpha;
+                channels[i + 3] = alpha;
+            }
+            image.SetData(image.GetWidth(), image.GetHeight(), false, Image.Format.Rgbaf, Packed.Bytes(output));
+            return;
+        }
+        LinearPremultiplyPixels(image);
+    }
+
+    // Any other decoded format, and the reference for the table.
+    internal static void LinearPremultiplyPixels(Image image)
+    {
         image.Convert(Image.Format.Rgbaf);
         byte[] data = Packed.ToBytes(image.GetData());
         Span<float> pixels = MemoryMarshal.Cast<byte, float>(data.AsSpan());
