@@ -11,8 +11,9 @@ namespace NecronomiDom.Css.Cascade
     /// ancestors and the root, so a DOM change restyles one subtree instead of the whole document: the changed element,
     /// widened to its parent for sibling-dependent selectors, to the owning select for option selectedness, to the nearest
     /// dir=auto/bdi ancestor for :dir(), and to the outermost ancestor whose :hover/:active/:focus-within compound it can
-    /// match. Selector features without a sound subtree bound (:has(), form-owner validity/default, unknown
-    /// pseudo-classes) and shadow trees restyle everything.
+    /// match. :has() arguments restyle the anchors a change can affect (StyleEngine.HasInvalidation.cs). Selector features
+    /// without a sound subtree bound (form-owner validity/default, unknown pseudo-classes) and shadow trees restyle
+    /// everything; an inline style change is exempt from the former unless a :has() argument reads the style attribute.
     /// Changes are recorded as they happen and resolved at the next style read, against the then-current selectors.
     /// A change whose restyle region already lies inside a pending inserted or child-changed ancestor's region is absorbed
     /// when recorded (see <see cref="Absorbed"/>), so a batch built under one parent stays one subtree restyle.
@@ -84,7 +85,7 @@ namespace NecronomiDom.Css.Cascade
 
         private void FlushChanges()
         {
-            if (_hasShadowTrees || _restyleAllOnChange) { RestyleAll(); return; }
+            if (_hasShadowTrees || _restyleAllOnChange && PendingBeyondInlineStyle()) { RestyleAll(); return; }
             bool reuseRules = IncrementalReconciliation && !_geometryStyleSensitive && ValueContext == null && ContainerEnvironment == null;
             foreach (var change in _pendingChanges)
             {
@@ -146,10 +147,17 @@ namespace NecronomiDom.Css.Cascade
                         break;
                 }
             }
+            foreach (var (element, dependency) in _pendingHas) AddHasAnchors(element, dependency);
             ClearPendingChanges();
             // Ordinary selector/DOM invalidation dominates overlapping inline scopes, independent of mutation order.
             foreach (var root in _restyleRoots) MarkSubtreeStale(root, reuseRules: false);
             _restyleRoots.Clear();
+        }
+        private bool PendingBeyondInlineStyle()
+        {
+            if (_hasObservesInlineStyle) return true;
+            foreach (var change in _pendingChanges) if (change.Kind != ChangeKind.InlineStyle) return true;
+            return false;
         }
         private void MarkSubtreeStale(Element root, bool reuseRules)
         {
@@ -168,6 +176,7 @@ namespace NecronomiDom.Css.Cascade
             _pendingChanges.Clear();
             _pendingChildren.Clear();
             _pendingInserted.Clear();
+            _pendingHas.Clear();
         }
         /// <summary>
         /// Whether a class attribute change can alter only the element's own matched rules: every added or removed token
@@ -184,13 +193,13 @@ namespace NecronomiDom.Css.Cascade
             string? previous = entry.FlushedClass, current = element.GetAttribute("class");
             entry.FlushedClass = current;
             bool changed = false;
-            if (ChangesNonSubjectClass(previous, current, ref changed) || ChangesNonSubjectClass(current, previous, ref changed)) return false;
+            if (ChangesClass(_nonSubjectClasses, previous, current, ref changed) || ChangesClass(_nonSubjectClasses, current, previous, ref changed)) return false;
             unchanged = !changed;
             return true;
         }
-        /// <summary>Whether a token of <paramref name="from"/> missing from <paramref name="to"/> is a non-subject class;
+        /// <summary>Whether a token of <paramref name="from"/> missing from <paramref name="to"/> is in <paramref name="classes"/>;
         /// <paramref name="changed"/> records whether any token is missing.</summary>
-        private bool ChangesNonSubjectClass(string? from, string? to, ref bool changed)
+        private static bool ChangesClass(HashSet<string> classes, string? from, string? to, ref bool changed)
         {
             if (from == null) return false;
             int start = 0;
@@ -202,7 +211,7 @@ namespace NecronomiDom.Css.Cascade
                 if (end > start && !DOMTokenList.HasToken(to.AsSpan(), from.AsSpan(start, end - start)))
                 {
                     changed = true;
-                    if (_nonSubjectClasses.Contains(from.Substring(start, end - start))) return true;
+                    if (classes.Contains(from.Substring(start, end - start))) return true;
                 }
                 start = end;
             }
@@ -251,21 +260,39 @@ namespace NecronomiDom.Css.Cascade
                 if (change.Kind == ChangeKind.State && removed.Contains(change.Node)) return true;
             return false;
         }
-        /// <summary>Superset test over the compound's type, id and class selectors; every other simple selector may match.</summary>
+        /// <summary>Superset test over the compound's type, id, class and attribute names, including those of :is() and
+        /// :where() subjects; every other simple selector may match.</summary>
         private static bool MayMatch(Element element, CompoundSelector compound)
         {
-            foreach (var simple in compound.SimpleSelectors)
+            var simples = compound.SimpleSelectors;
+            for (int i = 0; i < simples.Count; i++)
             {
-                bool match = simple switch
+                bool match = simples[i] switch
                 {
                     TypeSelector type => string.Equals(element.LocalName, type.Name, StringComparison.OrdinalIgnoreCase),
                     IdSelector id => string.Equals(element.Id, id.Id, StringComparison.OrdinalIgnoreCase),
                     ClassSelector cls => HasClassToken(element.ClassName, cls.ClassName),
+                    AttributeSelector attribute => HasAttributeName(element, attribute.Name),
+                    PseudoClassSelector { Name: "is" or "where", Arguments: { } arguments } => MayMatchSubject(element, arguments),
                     _ => true,
                 };
                 if (!match) return false;
             }
             return true;
+        }
+        private static bool MayMatchSubject(Element element, SelectorList list)
+        {
+            var selectors = list.Selectors;
+            for (int i = 0; i < selectors.Count; i++)
+                if (selectors[i].Compounds is { Count: > 0 } compounds && MayMatch(element, compounds[^1])) return true;
+            return false;
+        }
+        private static bool HasAttributeName(Element element, string name)
+        {
+            var attributes = element.AttributeList;
+            for (int i = 0; i < attributes.Count; i++)
+                if (string.Equals(attributes[i].LocalName, name, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
         }
         private static bool HasClassToken(string classes, string token)
         {
@@ -284,17 +311,19 @@ namespace NecronomiDom.Css.Cascade
         {
             _invalidationFeaturesDirty = false;
             _restyleAllOnChange = _siblingSensitive = _inTreeUnbounded = _directionSensitive = false;
-            _geometryStyleSensitive = _classAttributeSensitive = false;
+            _geometryStyleSensitive = _classAttributeSensitive = _hasObservesInlineStyle = false;
             _inTreeCompounds.Clear();
             _nonSubjectClasses.Clear();
+            _hasDependencies.Clear();
+            _scannedHasLists.Clear();
             var visited = new HashSet<(CSSStyleSheet, Node)>();
             foreach (var source in _sources) ScanSheet(source.Sheet, source.Root, visited);
         }
         private void ScanSheet(CSSStyleSheet sheet, Node root, HashSet<(CSSStyleSheet, Node)> visited)
         {
-            if (visited.Add((sheet, root))) ScanRules(sheet.CssRules, root, visited);
+            if (visited.Add((sheet, root))) ScanRules(sheet.CssRules, root, visited, null);
         }
-        private void ScanRules(CSSRuleList rules, Node root, HashSet<(CSSStyleSheet, Node)> visited)
+        private void ScanRules(CSSRuleList rules, Node root, HashSet<(CSSStyleSheet, Node)> visited, SelectorList? nesting)
         {
             foreach (CSSRule rule in rules)
             {
@@ -302,15 +331,21 @@ namespace NecronomiDom.Css.Cascade
                 // Observe it even before any element matches, so crossing its boundary rescans these flags.
                 if (rule is CSSMediaRule media && CanObserveMedia && !MatchesMedia(media.Media.Queries, root)) continue;
                 ScanGeometryRule(rule);
+                SelectorList? context = nesting;
                 // A rule with nested rules is their context: its compounds then constrain other elements too.
-                if (rule is CSSStyleRule style) ScanSelectors(style.Selectors, nested: false, contextual: style.CssRules.Count > 0);
+                if (rule is CSSStyleRule style)
+                {
+                    ScanSelectors(style.Selectors, nested: false, contextual: style.CssRules.Count > 0);
+                    context = nesting == null ? style.Selectors : NestingExpansion.Expand(style.Selectors, nesting);
+                    ScanHasSelectors(context);
+                }
                 else if (rule is CSSScopeRule scope)
                 {
-                    if (scope.Start != null) ScanSelectors(scope.Start, nested: true);
-                    if (scope.End != null) ScanSelectors(scope.End, nested: true);
+                    if (scope.Start != null) { ScanSelectors(scope.Start, nested: true); ScanHasSelectors(scope.Start); }
+                    if (scope.End != null) { ScanSelectors(scope.End, nested: true); ScanHasSelectors(scope.End); }
                 }
                 else if (rule is CSSImportRule { StyleSheet: { } imported }) ScanSheet(imported, root, visited);
-                if (rule is CSSGroupingRule group) ScanRules(group.CssRules, root, visited);
+                if (rule is CSSGroupingRule group) ScanRules(group.CssRules, root, visited, context);
             }
         }
         private void ScanSelectors(SelectorList list, bool nested, bool contextual = false)
@@ -350,6 +385,9 @@ namespace NecronomiDom.Css.Cascade
                                 break;
                             case "is": case "where": case "not":
                                 if (pseudo.Arguments != null) ScanSelectors(pseudo.Arguments, nested: true);
+                                break;
+                            // Bounded by its own dependencies (ScanHasSelectors).
+                            case "has":
                                 break;
                             case "dir":
                                 _directionSensitive = true;

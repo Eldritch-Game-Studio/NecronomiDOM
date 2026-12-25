@@ -495,9 +495,18 @@ completion/documentation; they do not suppress every unsupported browser suggest
 Class, pseudo-state (including hover), and tree changes still rematch selectors. When stylesheet
 sources remain unchanged, specified and computed values can independently reuse proven inputs
 instead of discarding their snapshots merely because rule matching changed. Whole-document
-restyles from relational selectors (`:has()`) or shadow trees do not advance the source epoch.
+restyles from unbounded selectors (form validity, unknown pseudo-classes) or shadow trees do not
+advance the source epoch.
 Added and removed declarations, inheritance, direction, and context-dependent values still
 recompute; stylesheet and explicit environment changes retire the old source-generation proof.
+
+`:has()` arguments are tracked by the classes, ids, attributes, states and structure they test. A change
+restyles only the anchors it can affect: ancestors, or preceding siblings of the element and its ancestors
+for a leading `+`/`~`, that carry the names in the anchor's own compound. Unrelated mutations, including
+inline geometry writes, never reach an anchor unless the argument tests that attribute. Arguments with
+form-owner state (`:valid`, `:invalid`, `:default`, `:indeterminate`) or another unbounded feature keep a
+whole-document restyle for everything except inline style changes. `StyleHasInvalidationTests` compares
+hand-picked and randomized mutations with full reconciliation.
 
 Inactive `@media` branches do not widen ordinary mutations into whole-document restyles.
 Their query results remain observed: crossing a viewport breakpoint or explicitly invalidating
