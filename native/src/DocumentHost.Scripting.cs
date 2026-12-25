@@ -37,6 +37,8 @@ public partial class DocumentHost
     {
         if (ReferenceEquals(_scriptDocument, Document)) return;
         _scriptDocument = Document;
+        _reportedErrors.Clear();
+        UnscopedErrors.Clear();
         _scriptListeners.Clear();
         foreach (var type in _listenedTypes) AttachScriptListener(type);
     }
@@ -113,6 +115,7 @@ public partial class DocumentHost
     [BindMethod(Name = "listen")]
     public void Listen(string type)
     {
+        using var errors = Script();
         if (_listenedTypes.Add(type)) AttachScriptListener(type);
     }
 
@@ -120,48 +123,93 @@ public partial class DocumentHost
     public void ScriptLoadDocument(string path) => LoadDocument(path);
 
     [BindMethod(Name = "has_element")]
-    public bool HasElement(string selector) => Document?.QuerySelector(selector) != null;
+    public bool HasElement(string selector)
+    {
+        using var errors = Script();
+        return Document?.QuerySelector(selector) != null;
+    }
 
     [BindMethod(Name = "get_text")]
-    public string GetText(string selector) => Find(selector).TextContent ?? "";
+    public string GetText(string selector)
+    {
+        using var errors = Script();
+        return Find(selector).TextContent ?? "";
+    }
 
     [BindMethod(Name = "set_text")]
-    public void SetText(string selector, string text) => Find(selector).TextContent = text;
+    public void SetText(string selector, string text)
+    {
+        using var errors = Script();
+        Find(selector).TextContent = text;
+    }
 
     [BindMethod(Name = "get_attribute")]
-    public string GetAttribute(string selector, string name) => Find(selector).GetAttribute(name) ?? "";
+    public string GetAttribute(string selector, string name)
+    {
+        using var errors = Script();
+        return Find(selector).GetAttribute(name) ?? "";
+    }
 
     [BindMethod(Name = "set_attribute")]
-    public void SetAttribute(string selector, string name, string value) => Find(selector).SetAttribute(name, value);
+    public void SetAttribute(string selector, string name, string value)
+    {
+        using var errors = Script();
+        Find(selector).SetAttribute(name, value);
+    }
 
     [BindMethod(Name = "remove_attribute")]
-    public void RemoveAttribute(string selector, string name) => Find(selector).RemoveAttribute(name);
+    public void RemoveAttribute(string selector, string name)
+    {
+        using var errors = Script();
+        Find(selector).RemoveAttribute(name);
+    }
 
     [BindMethod(Name = "has_class")]
-    public bool HasClass(string selector, string className) => Find(selector).ClassList.Contains(className);
+    public bool HasClass(string selector, string className)
+    {
+        using var errors = Script();
+        return Find(selector).ClassList.Contains(className);
+    }
 
     [BindMethod(Name = "add_class")]
-    public void AddClass(string selector, string className) => Find(selector).ClassList.Add(className);
+    public void AddClass(string selector, string className)
+    {
+        using var errors = Script();
+        Find(selector).ClassList.Add(className);
+    }
 
     [BindMethod(Name = "remove_class")]
-    public void RemoveClass(string selector, string className) => Find(selector).ClassList.Remove(className);
+    public void RemoveClass(string selector, string className)
+    {
+        using var errors = Script();
+        Find(selector).ClassList.Remove(className);
+    }
 
     [BindMethod(Name = "toggle_class")]
-    public bool ToggleClass(string selector, string className) => Find(selector).ClassList.Toggle(className);
+    public bool ToggleClass(string selector, string className)
+    {
+        using var errors = Script();
+        return Find(selector).ClassList.Toggle(className);
+    }
 
     /// <summary>Value of an <c>input</c> or <c>textarea</c>.</summary>
     [BindMethod(Name = "get_value")]
-    public string GetValue(string selector) => Find(selector) switch
+    public string GetValue(string selector)
     {
-        HTMLInputElement input => input.Value,
-        HTMLTextAreaElement area => area.Value,
-        HTMLSelectElement select => select.Value,
-        var other => throw new ArgumentException("Not a text control: " + selector + " is <" + other.LocalName + ">.")
-    };
+        using var errors = Script();
+        return Find(selector) switch
+        {
+            HTMLInputElement input => input.Value,
+            HTMLTextAreaElement area => area.Value,
+            HTMLSelectElement select => select.Value,
+            var other => throw new ArgumentException("Not a text control: " + selector + " is <" + other.LocalName + ">.")
+        };
+    }
 
     [BindMethod(Name = "set_value")]
     public void SetValue(string selector, string value)
     {
+        using var errors = Script();
         switch (Find(selector))
         {
             case HTMLInputElement input: input.Value = value; break;
@@ -174,6 +222,7 @@ public partial class DocumentHost
     [BindMethod(Name = "focus_element")]
     public void FocusElement(string selector)
     {
+        using var errors = Script();
         if (Find(selector) is HTMLElement html) html.Focus();
     }
 
@@ -181,6 +230,7 @@ public partial class DocumentHost
     [BindMethod(Name = "click")]
     public void ClickElement(string selector)
     {
+        using var errors = Script();
         if (Find(selector) is HTMLElement html) html.Click();
     }
 
@@ -188,6 +238,7 @@ public partial class DocumentHost
     [BindMethod(Name = "query_ids")]
     public PackedStringArray QueryIds(string selector)
     {
+        using var errors = Script();
         var result = new PackedStringArray();
         if (Document == null) return result;
         foreach (var node in Document.QuerySelectorAll(selector))
@@ -196,16 +247,28 @@ public partial class DocumentHost
     }
 
     [BindMethod(Name = "set_input_enabled")]
-    public void SetInputEnabled(bool enabled) => InputEnabled = enabled;
+    public void SetInputEnabled(bool enabled)
+    {
+        using var errors = Script();
+        InputEnabled = enabled;
+    }
 
     [BindMethod(Name = "is_input_enabled")]
     public bool IsInputEnabled() => InputEnabled;
 
     [BindMethod(Name = "set_application_navigation")]
-    public void SetApplicationNavigation(bool enabled) => ApplicationNavigation = enabled;
+    public void SetApplicationNavigation(bool enabled)
+    {
+        using var errors = Script();
+        ApplicationNavigation = enabled;
+    }
 
     [BindMethod(Name = "apply_text_scale")]
-    public void ScriptApplyTextScale(float scale) => ApplyTextScale(scale);
+    public void ScriptApplyTextScale(float scale)
+    {
+        using var errors = Script();
+        ApplyTextScale(scale);
+    }
 
     private bool _scriptShift, _scriptCtrl, _scriptAlt, _scriptMeta;
 
@@ -229,6 +292,7 @@ public partial class DocumentHost
     [BindMethod(Name = "append_html")]
     public void AppendHtml(string selector, string html)
     {
+        using var errors = Script();
         var parent = Find(selector);
         parent.AppendChild(ParseFragment(parent, html));
     }
@@ -236,6 +300,7 @@ public partial class DocumentHost
     [BindMethod(Name = "set_inner_html")]
     public void SetInnerHtml(string selector, string html)
     {
+        using var errors = Script();
         var parent = Find(selector);
         var fragment = ParseFragment(parent, html);
         while (parent.FirstChild is { } child) parent.RemoveChild(child);
@@ -245,6 +310,7 @@ public partial class DocumentHost
     [BindMethod(Name = "insert_html_before")]
     public void InsertHtmlBefore(string selector, string html)
     {
+        using var errors = Script();
         var target = Find(selector);
         var parent = target.ParentNode as Element ?? throw new ArgumentException("Target has no element parent.");
         parent.InsertBefore(ParseFragment(parent, html), target);
@@ -253,6 +319,7 @@ public partial class DocumentHost
     [BindMethod(Name = "remove_element")]
     public void RemoveElement(string selector)
     {
+        using var errors = Script();
         var target = Find(selector);
         target.ParentNode?.RemoveChild(target);
     }
@@ -260,6 +327,7 @@ public partial class DocumentHost
     [BindMethod(Name = "move_element")]
     public void MoveElement(string selector, string parentSelector, string beforeSelector = "")
     {
+        using var errors = Script();
         var target = Find(selector);
         var parent = Find(parentSelector);
         var before = beforeSelector.Length == 0 ? null : Find(beforeSelector);
@@ -269,13 +337,29 @@ public partial class DocumentHost
     }
 
     [BindMethod(Name = "get_checked")]
-    public bool GetChecked(string selector) => RequireInput(selector).Checked;
+    public bool GetChecked(string selector)
+    {
+        using var errors = Script();
+        return RequireInput(selector).Checked;
+    }
     [BindMethod(Name = "set_checked")]
-    public void SetChecked(string selector, bool value) => RequireInput(selector).Checked = value;
+    public void SetChecked(string selector, bool value)
+    {
+        using var errors = Script();
+        RequireInput(selector).Checked = value;
+    }
     [BindMethod(Name = "get_selected_index")]
-    public int GetSelectedIndex(string selector) => RequireSelect(selector).SelectedIndex;
+    public int GetSelectedIndex(string selector)
+    {
+        using var errors = Script();
+        return RequireSelect(selector).SelectedIndex;
+    }
     [BindMethod(Name = "set_selected_index")]
-    public void SetSelectedIndex(string selector, int value) => RequireSelect(selector).SelectedIndex = value;
+    public void SetSelectedIndex(string selector, int value)
+    {
+        using var errors = Script();
+        RequireSelect(selector).SelectedIndex = value;
+    }
     private HTMLInputElement RequireInput(string selector) =>
         Find(selector) as HTMLInputElement ?? throw new ArgumentException("Not an input: " + selector);
     private HTMLSelectElement RequireSelect(string selector) =>
@@ -286,14 +370,20 @@ public partial class DocumentHost
     [BindMethod(Name = "get_scroll")]
     public Vector2 GetScroll(string selector)
     {
+        using var errors = Script();
         var element = Find(selector);
         return new Vector2((float)element.ScrollLeft, (float)element.ScrollTop);
     }
     [BindMethod(Name = "scroll_to")]
-    public void ScrollTo(string selector, double x, double y) => Find(selector).ScrollTo(x, y);
+    public void ScrollTo(string selector, double x, double y)
+    {
+        using var errors = Script();
+        Find(selector).ScrollTo(x, y);
+    }
     [BindMethod(Name = "get_element_rect")]
     public Rect2 GetElementRect(string selector)
     {
+        using var errors = Script();
         var element = Find(selector);
         foreach (var box in DisplayList.Boxes)
             if (ReferenceEquals(box.Element, element))
@@ -304,19 +394,49 @@ public partial class DocumentHost
         return default;
     }
     [BindMethod(Name = "set_style")]
-    public void SetStyle(string selector, string property, string value) => RequireHtml(selector).Style.SetProperty(property, value);
+    public void SetStyle(string selector, string property, string value)
+    {
+        using var errors = Script();
+        RequireHtml(selector).Style.SetProperty(property, value);
+    }
     [BindMethod(Name = "get_style")]
-    public string GetStyle(string selector, string property) => RequireHtml(selector).Style.GetPropertyValue(property);
+    public string GetStyle(string selector, string property)
+    {
+        using var errors = Script();
+        return RequireHtml(selector).Style.GetPropertyValue(property);
+    }
     [BindMethod(Name = "set_pointer_capture")]
-    public void SetPointerCapture(string selector, int pointerId) => Find(selector).SetPointerCapture(pointerId);
+    public void SetPointerCapture(string selector, int pointerId)
+    {
+        using var errors = Script();
+        Find(selector).SetPointerCapture(pointerId);
+    }
     [BindMethod(Name = "release_pointer_capture")]
-    public void ReleasePointerCapture(string selector, int pointerId) => Find(selector).ReleasePointerCapture(pointerId);
+    public void ReleasePointerCapture(string selector, int pointerId)
+    {
+        using var errors = Script();
+        Find(selector).ReleasePointerCapture(pointerId);
+    }
     [BindMethod(Name = "has_pointer_capture")]
-    public bool HasPointerCapture(string selector, int pointerId) => Find(selector).HasPointerCapture(pointerId);
+    public bool HasPointerCapture(string selector, int pointerId)
+    {
+        using var errors = Script();
+        return Find(selector).HasPointerCapture(pointerId);
+    }
     [BindMethod(Name = "get_active_element_id")]
-    public string GetActiveElementId() => Document?.ActiveElement?.Id ?? "";
+    public string GetActiveElementId()
+    {
+        using var errors = Script();
+        return Document?.ActiveElement?.Id ?? "";
+    }
     [BindMethod(Name = "element_from_point")]
-    public string ElementFromPoint(double x, double y) => NearestId(DisplayList.HitTest(x, y));
+    public string ElementFromPoint(double x, double y)
+    {
+        using var errors = Script();
+        return NearestId(DisplayList.HitTest(x, y));
+    }
+
+    private HostErrorScope Script() => new(this, DocumentPath);
 
     private Element Find(string selector) =>
         (Document ?? throw new InvalidOperationException("No document is loaded."))

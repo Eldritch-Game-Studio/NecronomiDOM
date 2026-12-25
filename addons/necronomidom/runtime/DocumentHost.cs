@@ -60,11 +60,13 @@ public partial class DocumentHost : Control
     private bool _readyInitialized, _entryActive;
     public override void _EnterTree()
     {
+        using var errors = new HostErrorScope(this);
         // Godot calls Ready only once, but this same host may enter many trees.
         if (_readyInitialized) MountResources();
     }
     public override void _Ready()
     {
+        using var errors = new HostErrorScope(this);
         MouseFilter = MouseFilterEnum.Stop; FocusMode = FocusModeEnum.All;
         AddChild(_paint);
         _readyInitialized = true;
@@ -131,6 +133,7 @@ public partial class DocumentHost : Control
         _shaper?.CaptureOwnership() ?? System.Array.Empty<NativeFontOwnership>();
     public override void _Process(double delta)
     {
+        using var errors = new HostErrorScope(this);
         if (!_entryActive) return;
         ProcessDeveloperReload(delta);
         bool measureUpdate = UpdateMeasured != null || ObserveEntryUpdates && !_updateTimingOutputFailed;
@@ -185,6 +188,8 @@ public partial class DocumentHost : Control
         { _inlineStyleChanges.Clear(); _numericTextChanges.Clear(); return false; }
         _inlineStyleChanges.Clear(); _numericTextChanges.Clear();
         _dirty = false;
+        // A rejected document stays idle until something changes, including the stylesheets it was rejected with.
+        _invalidation!.CaptureStyleSheets();
         RuntimeStyleProfile.Validate(Document);
         // Layout follows the new dimensions; cached cascade/computed values need not depend on them.
         Styles.UpdateViewport(Size.X, Size.Y);
@@ -204,12 +209,19 @@ public partial class DocumentHost : Control
         BindOpacityGroups();
         _documentInput!.UpdateGeometry(DisplayList, Size.X, Size.Y);
         if (Document.FocusedElement != null && InputEnabled && !HasFocus() && !EditedScenePreview) GrabFocus();
-        _invalidation!.CaptureStyleSheets();
+        OnLayoutCompleted();
         return true;
     }
-    public override bool _HasPoint(Vector2 point) => InputEnabled && (_documentInput?.HasPoint(point.X, point.Y) ?? false);
+    /// <summary>Per-build hook after a document lays out and paints without an error.</summary>
+    partial void OnLayoutCompleted();
+    public override bool _HasPoint(Vector2 point)
+    {
+        using var errors = new HostErrorScope(this);
+        return InputEnabled && (_documentInput?.HasPoint(point.X, point.Y) ?? false);
+    }
     public override int _GetCursorShape(Vector2 atPosition)
     {
+        using var errors = new HostErrorScope(this);
         if (!_entryActive || _documentInput == null) return (int)CursorShape.Arrow;
         var target = DisplayList.HitTest(atPosition.X, atPosition.Y);
         string cursor = target != null ? Styles.GetComputedStyle(target).GetPropertyValue("cursor") : "auto";
@@ -218,6 +230,7 @@ public partial class DocumentHost : Control
     }
     public override void _ExitTree()
     {
+        using var errors = new HostErrorScope(this);
         StopDeveloperReloadWatch();
         CloseUpdateTimingOutput();
         if (!_entryActive) return;

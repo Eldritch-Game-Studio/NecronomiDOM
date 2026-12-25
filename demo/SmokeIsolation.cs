@@ -1,3 +1,6 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using Godot;
 
 namespace NecronomiDomDemo;
@@ -17,5 +20,23 @@ internal static class SmokeIsolation
             // A controller already held at startup may have pressed the action before its binding was removed.
             Input.ActionRelease(action);
         }
+    }
+}
+
+/// <summary>Collects engine errors. Godot keeps running after a rejected shader, and the affected paint is simply
+/// missing, so a renderer smoke must look for the error itself. The render thread may report it.</summary>
+public partial class EngineErrorLog : Logger
+{
+    private readonly object _gate = new();
+    private readonly List<(bool Shader, string Message)> _errors = new();
+    public string[] Messages { get { lock (_gate) return _errors.Select(error => error.Message).ToArray(); } }
+    public string[] ShaderErrors { get { lock (_gate) return _errors.Where(error => error.Shader).Select(error => error.Message).ToArray(); } }
+    public override void _LogError(string function, string file, int line, string code, string rationale,
+        bool editorNotify, int errorType, Godot.Collections.Array<ScriptBacktrace> scriptBacktraces)
+    {
+        if (errorType == (int)ErrorType.Warning) return;
+        string message = (code + " " + rationale).Trim();
+        bool shader = errorType == (int)ErrorType.Shader || message.Contains("shader compilation failed", StringComparison.OrdinalIgnoreCase);
+        lock (_gate) if (_errors.Count < 64) _errors.Add((shader, message));
     }
 }

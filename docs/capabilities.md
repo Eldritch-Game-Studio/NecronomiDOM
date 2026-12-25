@@ -26,7 +26,7 @@ Admission is not unrestricted implementation of a property's CSS grammar. Comput
 
 ## HTML elements
 
-Rendered element admission: `a`, `body`, `button`, `div`, `html`, `img`, `input`, `main`, `p`, `section`, `span`, `textarea`.
+Rendered element admission: `a`, `article`, `aside`, `body`, `button`, `div`, `footer`, `header`, `html`, `img`, `input`, `main`, `nav`, `p`, `section`, `span`, `textarea`.
 
 Inline fragment admission: `a`, `span`. Inline edges and independent compositing are rejected.
 
@@ -195,7 +195,7 @@ Normal type/class/ID/attribute selectors and combinators use the existing select
 
 ## Explicitly rejected scope
 
-- Rendered elements outside the element list, non-text-editable input types, and attached shadow roots.
+- Rendered elements outside the element list, including h1-h6 (their user-agent margins and fractional font sizes are outside the profile), non-text-editable input types, and attached shadow roots.
 - Pseudo-elements and pseudo-classes outside the list, including visited. Nested selector arguments are validated recursively.
 - Stylesheet rules outside the rule-type list, including @supports, @container, @layer and @keyframes, even where the parser/CSSOM can represent them.
 - Non-initial properties outside the admission list (except explicitly documented conditional/inert cases).
@@ -298,8 +298,8 @@ This list is **not renderable support** and is not a universal rejection list: i
 
 ## Source fingerprints
 
-- `addons/necronomidom/core/Css/Data/runtime-capabilities.json`: `7b543f9198818821194c7eac6a63620a10a04540099bfceba4946bb335108330`
+- `addons/necronomidom/core/Css/Data/runtime-capabilities.json`: `725acaad87ec0b9eb9cfeddcbb6763d290318cbee7610129110878ea75ee9188`
 - `addons/necronomidom/core/Css/Data/supported-properties.json`: `0a27a16b96c76540a646af8df7257cc809e8bc07395198dc5632842862626492`
 - `addons/necronomidom/runtime/DocumentHost.DeveloperReload.cs`: `751b5ad50572929471a244281ba8259c7c2e1506aad49b34f15ec5f2016d64b3`
-- `addons/necronomidom/runtime/DocumentHost.Inspector.cs`: `6a177d3ff9d3f435d9b20ea0c486a9abf3f8498c01f20fe68b0320618dfb44ab`
-- `native/src/DocumentHost.Scripting.cs`: `5fdda1074fb520cc84d36e63df861d0d5051bfb799b8dcb388a66c99239a5d96`
+- `addons/necronomidom/runtime/DocumentHost.Inspector.cs`: `b38b4f2848879e436da7197f785db78fc3f544e5d07cc1fe686073865b81bdd8`
+- `native/src/DocumentHost.Scripting.cs`: `41b328b02e2268600b11257e09202c229ce4c99fa9a076773ccd1d37d2592dd5`

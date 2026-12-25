@@ -1,6 +1,21 @@
 extends Node
 ## Real standard-Godot smoke for the GDExtension developer API.
 
+## What the user sees: every error that reaches Godot's log file and the editor's Output panel.
+class ErrorLog extends Logger:
+    var messages: PackedStringArray = []
+
+    func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String, _editor_notify: bool, error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+        if error_type != ERROR_TYPE_WARNING:
+            messages.append(code + " " + rationale)
+
+    func count(parts: Array[String]) -> int:
+        var result := 0
+        for message in messages:
+            if parts.all(func(part: String) -> bool: return message.contains(part)):
+                result += 1
+        return result
+
 var host: DocumentHost
 var clicks := 0
 var replacements := 0
@@ -59,5 +74,50 @@ func _ready() -> void:
     peer.queue_free()
     for i in 4:
         await get_tree().process_frame
+    await visible_errors(layer)
     print("NATIVE_AUTHORING_SMOKE_RESULT %s" % ["FAIL" if failed else "PASS"])
     get_tree().quit(1 if failed else 0)
+
+func write_document(file_name: String, body: String) -> String:
+    DirAccess.make_dir_recursive_absolute("user://ui")
+    var path := "user://ui/" + file_name
+    var file := FileAccess.open(path, FileAccess.WRITE)
+    file.store_string("<!doctype html><html><head><style>body{margin:0}</style></head><body>" + body + "</body></html>")
+    file.close()
+    return path
+
+## Failures inside the native library must reach Godot, not only the process's stderr.
+func visible_errors(layer: CanvasLayer) -> void:
+    var semantic := write_document("native-semantic.html", '<header id="top">Header</header><footer id="end">Footer</footer>')
+    var rejected := write_document("native-rejected.html", '<div id="slot"><table id="grid"></table></div>')
+    var log := ErrorLog.new()
+    OS.add_logger(log)
+    var view := DocumentHost.new()
+    view.document_path = semantic
+    layer.add_child(view)
+    for i in 4:
+        await get_tree().process_frame
+    check(log.messages.is_empty() and view.get_element_rect("#top").size.y > 0 and view.get_element_rect("#end").position.y > 0, "header and footer render")
+    view.load_document(rejected)
+    for i in 10:
+        await get_tree().process_frame
+    check(log.count([rejected, "Runtime profile rejects <table id='grid'> element: table"]) == 1 and log.messages.size() == 1, "an unsupported element is one Godot error naming the document")
+    view.set_inner_html("#slot", '<div id="fixed">Fixed</div>')
+    for i in 4:
+        await get_tree().process_frame
+    check(log.messages.size() == 1 and view.get_element_rect("#fixed").size.y > 0, "replacing the unsupported element renders the document")
+    view.set_inner_html("#slot", '<table id="grid"></table>')
+    for i in 4:
+        await get_tree().process_frame
+    check(log.count([rejected, "<table id='grid'>"]) == 2, "a failure after a successful layout is reported again")
+    # Called dynamically: a failed native call would otherwise abort this script function.
+    view.callv("get_text", ["#absent"])
+    check(log.count([rejected, "No element matches #absent."]) == 1, "a failed script call is a Godot error naming the document")
+    view.callv("load_document", ["user://ui/absent.html"])
+    check(log.count(["NecronomiDOM user://ui/absent.html: "]) == 1, "a failed load is a Godot error naming the requested document")
+    OS.remove_logger(log)
+    view.queue_free()
+    for i in 4:
+        await get_tree().process_frame
+    DirAccess.remove_absolute(semantic)
+    DirAccess.remove_absolute(rejected)

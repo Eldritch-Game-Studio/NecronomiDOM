@@ -18,14 +18,19 @@ public partial class SingleFillSmoke : Godot.Node
     private const int Polygons = 6;
     private int _failures;
     private string _directory = "";
+    private readonly EngineErrorLog _errors = new();
 
     public override async void _Ready()
     {
+        OS.AddLogger(_errors);
         try { await Run(); }
         catch (Exception error) { _failures++; GD.PushError(error.ToString()); }
         finally
         {
             if (_directory.Length > 0 && Directory.Exists(_directory)) Directory.Delete(_directory, true);
+            OS.RemoveLogger(_errors);
+            foreach (string error in _errors.ShaderErrors) GD.Print("SINGLE_FILL_SMOKE shader error: " + error);
+            if (Rendering) Check(_errors.ShaderErrors.Length == 0, "every shader compiles with " + RenderingServer.GetCurrentRenderingMethod());
             GD.Print("SINGLE_FILL_SMOKE_RESULT " + (_failures == 0 ? "PASS" : "FAIL"));
             GetTree().Quit(_failures == 0 ? 0 : 1);
         }
