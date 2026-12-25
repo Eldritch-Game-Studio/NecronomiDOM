@@ -8,7 +8,11 @@ namespace NecronomiDom.Runtime;
 
 public partial class DocumentHost
 {
-    public void LoadDocument(string path) => LoadPreparedDocument(PrepareDocument(path));
+    public void LoadDocument(string path)
+    {
+        using var errors = new HostErrorScope(this, path);
+        LoadPreparedDocument(PrepareDocument(path));
+    }
 
     /// <summary>Unattached HTML/CSS only; the owner transfers this result from its worker before mounting it.</summary>
     internal readonly record struct PreparedDocument(string Path, HtmlImportResult Content, DocumentFileReload? Files = null);

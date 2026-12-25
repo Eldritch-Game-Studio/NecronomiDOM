@@ -1,3 +1,4 @@
+using System;
 using System.Runtime.InteropServices;
 using Godot;
 using Godot.Bridge;
@@ -15,6 +16,7 @@ internal static class ExtensionEntryPoint
     private static void Initialize(InitializationLevel level)
     {
         if (level != InitializationLevel.Scene) return;
+        AppDomain.CurrentDomain.UnhandledException += DocumentHost.ReportUnhandledException;
         GodotRegistry.RegisterClass<DocumentHost>(DocumentHost.BindMembers);
         GodotRegistry.RegisterInternalClass<DocumentInspector>(DocumentInspector.BindMembers);
         GodotRegistry.RegisterInternalClass<DocumentPaint>(DocumentPaint.BindMembers);
@@ -40,7 +42,9 @@ internal static class ExtensionEntryPoint
 
     private static void Deinitialize(InitializationLevel level)
     {
-        if (level == InitializationLevel.Scene) WebPaintShaders.Release();
+        if (level != InitializationLevel.Scene) return;
+        AppDomain.CurrentDomain.UnhandledException -= DocumentHost.ReportUnhandledException;
+        WebPaintShaders.Release();
     }
 
     [UnmanagedCallersOnly(EntryPoint = "necronomidom_init")]

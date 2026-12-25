@@ -24,6 +24,13 @@ internal sealed class BindPropertyAttribute : Attribute { public string? Name { 
 /// <summary>ClassDB method in the GDExtension build; GodotSharp exposes public methods to scripts itself.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 internal sealed class BindMethodAttribute : Attribute { public string? Name { get; init; } }
+
+/// <summary>Names the failing document in the GDExtension build's error report; GodotSharp logs exceptions itself.</summary>
+internal readonly ref struct HostErrorScope
+{
+    public HostErrorScope(DocumentHost host, string? path = null) { }
+    public void Dispose() { }
+}
 #endif
 
 /// <summary>Engine buffer conversions. GodotSharp marshals managed arrays; the bindings use Packed*Array types. Calls are

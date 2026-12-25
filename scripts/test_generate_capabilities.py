@@ -47,7 +47,7 @@ class CapabilityGenerationTests(unittest.TestCase):
         self.assertNotIn("filter", completions)
         self.assertIn("text-decoration-color", admitted)
         self.assertNotIn("text-decoration-color", completions)
-        self.assertNotIn("article", {item["name"] for item in html["tags"]})
+        self.assertNotIn("table", {item["name"] for item in html["tags"]})
         cursor = next(item for item in css["properties"] if item["name"] == "cursor")
         self.assertEqual([item["name"] for item in cursor["values"]], ["auto", "default", "pointer", "text"])
         self.assertIn("no corresponding effect", first[generator.OUTPUTS[0]])
