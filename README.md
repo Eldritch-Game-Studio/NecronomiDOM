@@ -163,13 +163,30 @@ C# projects can use the GDScript API as is. For the C# DOM API, open your projec
 
 Godot gives addons no way to change a project's build, so this one step is manual. The import references the core
 library as its own assembly and compiles the Godot glue (`addons/necronomidom/runtime/`) into your game; build with
-the editor's **Build** button or `dotnet build`. In C#, attach `res://addons/necronomidom/runtime/DocumentHost.cs` to a
-`Control` to get the C# class.
+the editor's **Build** button or `dotnet build`.
+
+Two things are called `DocumentHost`. The one in **Add Node** is the native node for GDScript; C# sees it as a plain
+`Control`, so `GetNode<DocumentHost>()` on it throws `InvalidCastException`. The C# class is a script. To use it:
+
+1. Add a plain **Control** (not the `DocumentHost` node) under your `CanvasLayer`.
+2. Attach `res://addons/necronomidom/runtime/DocumentHost.cs` to it.
+3. Build the project.
+4. Set its **Document Path** in the inspector.
 
 ### 4. Recommended setting
 
 Turn off **Project Settings → GUI → Common → Snap Controls to Pixels**
 (`gui/common/snap_controls_to_pixels=false`); documents position boxes and glyphs at fractional pixels.
+
+### Nothing shows up?
+
+- **Look for an error** in the editor's **Output** panel or the project's log file (`user://logs/`). It names
+  what was rejected, for example `Runtime profile rejects <table id='scores'> element: table`; the native node also
+  names the document.
+- **One unsupported element, property or rule stops the whole document** from being laid out, although its DOM still
+  answers `get_text` and similar calls. Compare it with the [supported profile](#supported-profile).
+- **Default text is black** and small on Godot's grey background, so it is easy to miss. Set `color` and
+  `background-color` on `body`.
 
 ### Updating
 
@@ -254,8 +271,9 @@ Release publication requires every platform gate for both ZIPs and publishes tho
 
 ### From C#
 
-With the `.csproj` import (step 3), attach `DocumentHost.cs` instead of using the native node, and the C# class
-exposes the whole DOM:
+With the `.csproj` import, attach `DocumentHost.cs` to a plain `Control` instead of adding the native node
+([step 3](#3-c-projects-add-one-line-to-your-csproj)), and the C# class exposes the whole DOM. If `GetNode<DocumentHost>()`
+throws `InvalidCastException`, the node is the native `DocumentHost` or the project has not been built:
 
 ```csharp
 using NecronomiDom.Dom;
@@ -587,20 +605,21 @@ A removed or changed line in a baseline is a breaking change. Make it in the sam
 
 NecronomiDOM implements a deliberate subset of the web platform and refuses the rest loudly: content outside the
 profile throws `NotSupportedException` naming the element, property or rule, instead of rendering something
-approximate.
+approximate. The error is logged once and the document stays as it was until it changes.
 
-- Elements: `html`, `body`, `div`, `main`, `section`, `p`, `span`, `button`, `a`, `img` (PNG/JPEG/WebP),
-  `input` (text types), `textarea`.
+- Elements: `html`, `body`, `div`, `main`, `section`, `header`, `footer`, `nav`, `article`, `aside`, `p`,
+  `span`, `button`, `a`, `img` (PNG/JPEG/WebP), `input` (text types), `textarea`.
 - Stylesheets: `<style>`, `<link rel="stylesheet">`, style rules, `@media`, `@font-face`, nesting.
 - Text: left-to-right, integer `px` font sizes, regular faces with synthesized bold/italic.
 - Not supported: scripts, network URLs, `float`, grid, tables, `position: fixed/sticky`, `z-index`, column-wrapped
-  flex, 3D transforms, vertical margins in normal flow (use padding or flex), pseudo-elements.
+  flex, 3D transforms, headings (`h1`-`h6`; use a `div` with `role="heading"` and `aria-level`),
+  vertical margins in normal flow (use padding or flex), pseudo-elements.
 
 Because block margins do not collapse, the browser default margin on `<p>` is rejected too. Start every stylesheet
 with a reset:
 
 ```css
-html, body, main, section, div, p, button, input, textarea { margin: 0; box-sizing: border-box; }
+html, body, main, section, header, footer, nav, article, aside, div, p, button, input, textarea { margin: 0; box-sizing: border-box; }
 ```
 
 Resource URLs resolve inside `res://` (and `user://ui/`); anything else is rejected.

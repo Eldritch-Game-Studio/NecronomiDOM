@@ -7,6 +7,7 @@ using NecronomiDom.Css.Values;
 using NecronomiDom.Dom;
 using NecronomiDom.Html;
 using NecronomiDom.Layout;
+using NecronomiDom.Paint;
 using NecronomiDom.Url;
 using NUnit.Framework;
 
@@ -56,13 +57,37 @@ public sealed class RuntimeCapabilitiesTests
         Assert.Throws<NotSupportedException>(() => layout.Layout(document, 320, 240));
     }
 
-    [Test]
-    public void HtmlDomRepresentationDoesNotImplyRenderedElementSupport()
+    // Headings carry vertical user-agent margins, and h3, h5 and h6 fractional font sizes: both outside the profile.
+    [TestCase("figure")]
+    [TestCase("h1")]
+    [TestCase("h3")]
+    public void HtmlDomRepresentationDoesNotImplyRenderedElementSupport(string element)
     {
-        var (document, layout) = Fixture("article", "");
-        Assert.That(document.GetElementById("target"), Is.TypeOf<HTMLElement>());
-        Assert.That(RuntimeCapabilities.AdmitsElement("article"), Is.False);
+        var (document, layout) = Fixture(element, "");
+        Assert.That(document.GetElementById("target"), Is.InstanceOf<HTMLElement>());
+        Assert.That(RuntimeCapabilities.AdmitsElement(element), Is.False);
         Assert.Throws<NotSupportedException>(() => layout.Layout(document, 320, 240));
+    }
+
+    [TestCase("header")]
+    [TestCase("footer")]
+    [TestCase("nav")]
+    [TestCase("article")]
+    [TestCase("aside")]
+    public void SemanticBlocksLayOutAndPaintLikeDivWithoutAuthorStyles(string element)
+    {
+        // The element itself is not reset, so this also covers its user-agent defaults.
+        static DisplayList Render(string name)
+        {
+            var document = HtmlImporter.Import("<!doctype html><style>html{font-family:monospace}body{margin:0}#target{background-color:#336699}</style><div>Before</div><"
+                + name + " id=target>Text</" + name + "><div>After</div>", "semantic", WebUrl.Parse("res:///semantic.html")!).Document;
+            return new FlowLayout(new StyleEngine(document), new Metrics(), "monospace").Layout(document, 320, 240);
+        }
+        DisplayList actual = Render(element), expected = Render("div");
+        Assert.That(actual.Boxes.Select(box => box.Bounds), Is.EqualTo(expected.Boxes.Select(box => box.Bounds)));
+        Assert.That(actual.Runs.OfType<BoxRun>(), Is.EqualTo(expected.Runs.OfType<BoxRun>()));
+        Assert.That(actual.Runs.OfType<TextRun>().Select(run => (run.Text, run.X, run.Baseline, run.Owner?.LocalName)),
+            Is.EqualTo(expected.Runs.OfType<TextRun>().Select(run => (run.Text, run.X, run.Baseline, run.Owner?.Id == "target" ? element : run.Owner?.LocalName))));
     }
 
     [TestCase("div:visited{color:red}")]
@@ -82,7 +107,7 @@ public sealed class RuntimeCapabilitiesTests
     public void ExposedCapabilityCollectionsCannotMutateValidation()
     {
         var names = (IList<string>)RuntimeCapabilities.Elements;
-        Assert.Throws<NotSupportedException>(() => names.Add("article"));
+        Assert.Throws<NotSupportedException>(() => names.Add("table"));
         var keywords = (IList<string>)RuntimeCapabilities.AllowedKeywords("cursor");
         Assert.Throws<NotSupportedException>(() => keywords[0] = "help");
         Assert.That(RuntimeCapabilities.AdmitsKeyword("cursor", "help"), Is.False);

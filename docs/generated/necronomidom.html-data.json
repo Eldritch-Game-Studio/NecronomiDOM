@@ -6,6 +6,14 @@
       "description": "Admitted rendered element. Bounded layout/paint rules still apply; see docs/capabilities.md."
     },
     {
+      "name": "article",
+      "description": "Admitted rendered element. Bounded layout/paint rules still apply; see docs/capabilities.md."
+    },
+    {
+      "name": "aside",
+      "description": "Admitted rendered element. Bounded layout/paint rules still apply; see docs/capabilities.md."
+    },
+    {
       "name": "body",
       "description": "Admitted rendered element. Bounded layout/paint rules still apply; see docs/capabilities.md."
     },
@@ -15,6 +23,14 @@
     },
     {
       "name": "div",
+      "description": "Admitted rendered element. Bounded layout/paint rules still apply; see docs/capabilities.md."
+    },
+    {
+      "name": "footer",
+      "description": "Admitted rendered element. Bounded layout/paint rules still apply; see docs/capabilities.md."
+    },
+    {
+      "name": "header",
       "description": "Admitted rendered element. Bounded layout/paint rules still apply; see docs/capabilities.md."
     },
     {
@@ -31,6 +47,10 @@
     },
     {
       "name": "main",
+      "description": "Admitted rendered element. Bounded layout/paint rules still apply; see docs/capabilities.md."
+    },
+    {
+      "name": "nav",
       "description": "Admitted rendered element. Bounded layout/paint rules still apply; see docs/capabilities.md."
     },
     {

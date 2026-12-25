@@ -147,6 +147,7 @@ public partial class DocumentHost
     partial void ObserveScriptModifiers(InputEvent input);
     public override void _Input(InputEvent input)
     {
+        using var errors = new HostErrorScope(this);
         ObserveScriptModifiers(input);
         // DOM/modal callbacks may synchronously withdraw this host. Consume on the borrowed
         // viewport and commit press state before dispatch; teardown's ResetInput must win.
@@ -195,6 +196,7 @@ public partial class DocumentHost
     private void CancelIntent() => CancelRequested?.Invoke();
     public override void _GuiInput(InputEvent input)
     {
+        using var errors = new HostErrorScope(this);
         ObserveScriptModifiers(input);
         var viewport = GetViewport();
         if (WheelObserved != null && input is InputEventMouseButton

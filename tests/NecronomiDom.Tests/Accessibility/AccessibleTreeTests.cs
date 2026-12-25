@@ -24,6 +24,13 @@ public sealed class AccessibleTreeTests
     [TestCase("<input id=x type=range role=button aria-label=Volume>", "slider", "Volume")]
     [TestCase("<div id=x role=button>Custom action</div>", "button", "Custom action")]
     [TestCase("<p id=x aria-label=Forbidden>Words</p>", "paragraph", "")]
+    [TestCase("<header id=x aria-label=Top>Title</header>", "banner", "Top")]
+    [TestCase("<footer id=x>Credits</footer>", "contentinfo", "")]
+    [TestCase("<article><header id=x>Title</header></article>", "generic", "")]
+    [TestCase("<nav id=x aria-label=Menu></nav>", "navigation", "Menu")]
+    [TestCase("<article id=x aria-label=Quest></article>", "article", "Quest")]
+    [TestCase("<aside id=x aria-label=Hints></aside>", "complementary", "Hints")]
+    [TestCase("<button id=x><header>Save</header><footer>slot</footer><nav>two</nav><aside>now</aside></button>", "button", "Save slot two now")]
     public void NativeRolesPermittedExplicitTokensAndNamingProhibition(string html, string role, string name)
     {
         var doc = Parse(html); using var tree = new AccessibleTree(doc); tree.Synchronize();

@@ -174,5 +174,34 @@ public partial class AuthoringSmoke : Godot.Node
         await Frames();
         Check(_rebinds == 3, "force reload explicitly rebinds replacement document");
         await Capture("02-reloaded-document");
+        await RejectedStylesheet();
+        await SemanticElements();
+    }
+
+    /// <summary>A rejected live stylesheet is one Godot error, not one per frame, and removing the rule recovers.</summary>
+    private async Task RejectedStylesheet()
+    {
+        var errors = new EngineErrorLog();
+        OS.AddLogger(errors);
+        var sheet = _host.Document.StyleSheets[0]!;
+        sheet.InsertRule("#action:visited { color: red; }", 0);
+        await Frames(10);
+        OS.RemoveLogger(errors);
+        Check(errors.Messages.Count(message => message.Contains("Runtime state selector", StringComparison.Ordinal)) == 1,
+            "an unchanged rejected document reports its error once");
+        int layout = _host.LayoutRevision;
+        sheet.DeleteRule(0);
+        await Frames();
+        Check(_host.LayoutRevision > layout, "removing the rejected rule lays the document out again");
+    }
+
+    private async Task SemanticElements()
+    {
+        File.WriteAllText(System.IO.Path.Combine(_directory, "semantic.html"), "<!doctype html><html><head><style>body{margin:0}</style></head>" +
+            "<body><header id=\"top\">Header</header><footer id=\"end\">Footer</footer></body></html>");
+        _host.LoadDocument(_path + "/semantic.html");
+        await Frames();
+        Check(new[] { "top", "end" }.All(id => _host.DisplayList.Runs.OfType<TextRun>().Any(run => run.Owner?.Id == id)),
+            "header and footer render");
     }
 }
