@@ -7,6 +7,7 @@ var host: Variant
 var failures: int = 0
 var events: Array[Dictionary] = []
 var captured: bool = false
+var cancelled: int = 0
 var pointer_id: int = -1
 var root: Variant
 ## Editor runner only: reopens an autofocus scene while this document holds focus.
@@ -31,7 +32,7 @@ func _run() -> void:
     host.document_path = get_script().resource_path.get_base_dir().path_join("bridge.html")
     host.size = Vector2(640, 480)
     host.dom_event_detail.connect(_event)
-    for type in ["pointerdown", "pointermove", "pointerup", "gotpointercapture", "lostpointercapture", "keydown", "input", "change", "wheel"]:
+    for type in ["pointerdown", "pointermove", "pointerup", "gotpointercapture", "lostpointercapture", "keydown", "input", "change", "wheel", "click", "dblclick"]:
         host.listen(type)
     root.add_child(host)
     await settle()
@@ -104,6 +105,17 @@ func _run() -> void:
     _mouse(Vector2(600, 450), false)
     await settle()
     check(_has_type("gotpointercapture") and _has_type("lostpointercapture"), "capture lifecycle delivered")
+    for double_click in [false, true]:
+        _mouse(rect.get_center(), true, double_click)
+        host.release_pointer_capture("#drag", pointer_id)
+        _mouse(rect.get_center(), false)
+    check(_has("click", "drag", "detail", 1) and _has("click", "drag", "detail", 2), "native double click sets click detail")
+    check(_has("dblclick", "drag", "detail", 2), "native double click emits dblclick")
+    await settle()
+    # The editor itself may use an unconsumed Escape.
+    check(Engine.is_editor_hint() or not _escape_handled(), "Escape without a cancel connection propagates")
+    host.cancel.connect(_cancelled)
+    check(_escape_handled() and cancelled == 1, "Escape with a cancel connection is consumed")
     var wheel = InputEventMouseButton.new()
     wheel.position = rect.get_center()
     wheel.global_position = wheel.position
@@ -133,14 +145,29 @@ func _run() -> void:
         print("native-bridge: incremental DOM, state, geometry, keyboard, wheel, pointer capture and resource lifetime passed")
     get_tree().quit(1 if failures else 0)
 
-func _mouse(point: Vector2, pressed: bool) -> void:
+func _mouse(point: Vector2, pressed: bool, double_click := false) -> void:
     var mouse = InputEventMouseButton.new()
     mouse.position = point
     mouse.global_position = point
     mouse.button_index = MOUSE_BUTTON_LEFT
     mouse.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
     mouse.pressed = pressed
+    mouse.double_click = double_click
     root.push_input(mouse)
+
+func _cancelled() -> void:
+    cancelled += 1
+
+func _escape_handled() -> bool:
+    var key = InputEventKey.new()
+    key.keycode = KEY_ESCAPE
+    key.physical_keycode = KEY_ESCAPE
+    key.pressed = true
+    root.push_input(key)
+    var handled: bool = root.is_input_handled()
+    key.pressed = false
+    root.push_input(key)
+    return handled
 
 func _event(type: String, element_id: String, details: Dictionary) -> void:
     events.append({"type": type, "id": element_id, "details": details.duplicate()})

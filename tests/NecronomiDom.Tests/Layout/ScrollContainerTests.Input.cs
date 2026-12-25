@@ -31,6 +31,7 @@ public sealed partial class ScrollContainerTests
         v.Input.Key(Down("PageDown")); Assert.That(v.E("scroller").ScrollTop, Is.EqualTo(110));
         v.Input.Key(Down("End")); Assert.That(v.E("scroller").ScrollTop, Is.EqualTo(200));
         v.Input.Key(Down("Home")); Assert.That(v.E("scroller").ScrollTop, Is.Zero);
+        v.Input.Key(Down("PageUp"), null, out bool handled); Assert.That(handled, Is.True, "A scroll key at the edge still belongs to the scroller.");
         v.E("scroller").AddEventListener("keydown", new DelegateEventListener(e => { if (((KeyboardEvent)e).Key == "ArrowDown") e.PreventDefault(); }));
         Assert.That(v.Input.Key(Down("ArrowDown")), Is.False); Assert.That(v.E("scroller").ScrollTop, Is.Zero);
         var text = (HTMLInputElement)v.E("text"); text.Focus(); text.SetSelectionRange(0,0);

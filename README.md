@@ -248,7 +248,7 @@ nearest ancestor with one.
 | `get_scroll(selector)`, `scroll_to(selector, x, y)`, `get_element_rect(selector)` | Live scroll offset and published border-box bounds in host-local CSS pixels. Await layout after structural edits. |
 | `get_active_element_id()`, `element_from_point(x, y)` | Focus identity and physical hit-test identity (nearest ancestor with an ID). |
 | `set_pointer_capture` / `release_pointer_capture` / `has_pointer_capture(selector, pointer_id)` | Capture the active pointer reported by `pointerdown`. |
-| `listen(type)` + `dom_event_detail(type, element_id, details)` | Event payload: modifiers, pointer position/buttons/ID/type, keyboard key/code/repeat and target form state as applicable. Existing signals are unchanged. |
+| `listen(type)` + `dom_event_detail(type, element_id, details)` | Event payload: modifiers, pointer position/buttons/ID/type, `detail` (2 for a platform double click, which `listen("dblclick")` also reports), keyboard key/code/repeat and target form state as applicable. Existing signals are unchanged. |
 
 The incremental bridge requires native libraries built from this revision.
 Do not combine an updated manifest or scripts with older platform libraries: each target must contain the same
@@ -341,9 +341,15 @@ forcing a full-screen capture.
 | `NavigateLeftAction` … `NavigateDownAction` | `ui_left` … `ui_down` | Directional focus navigation. |
 | `ApplicationNavigation` | `false` | Your code owns directional navigation; the document does not move focus. |
 | `InputEnabled` | `true` | Suspend input (e.g. while a modal covers the host); also releases focus and pointer capture. |
-| `CancelRequested` | event | Escape or `CancelAction` pressed while the host accepts input. |
+| `CancelRequested` | event | Escape or `CancelAction` pressed while the host accepts input. Without a listener the press is left to your `_UnhandledInput`. |
 | `ApplyTextScale(float)` | `1` | Scale the whole document for a text-size setting; `TextScaleGroup` reaches every host. |
 | `DocumentLive` / `DocumentWithdrawing` | static events | Observe every live document (e.g. global click sounds). |
+
+A host with native focus consumes a key only when its document uses it: a listener calls `preventDefault()` or moves
+focus, the focused element edits text or activates, the key scrolls, Tab or a navigation key acts while an element is
+focused or focusable, or Escape has a cancel listener. The release and repeats of a consumed press are consumed too.
+Every other key, including letters while a button is focused, continues to `_UnhandledInput`. Set `InputEnabled` on
+covered hosts and gate gameplay input yourself while a modal screen is open.
 
 Font files are borrowed from Godot's resource cache. Hosts shape with private duplicates, so your own
 `GD.Load<FontFile>()` of the same path (a debug console, another control) stays valid while documents load, reload

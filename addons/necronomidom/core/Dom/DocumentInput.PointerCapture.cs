@@ -5,14 +5,17 @@ public sealed partial class DocumentInput
     private const int MousePointerId = 1;
     private Element? _pendingCaptureTarget, _mouseHover, _pointerDownTarget;
     private EventTarget? _captureTarget;
-    private bool _pointerKnown, _pointerDown, _disposed, _processingCapture, _cancellingPointer;
+    private bool _pointerKnown, _pointerDown, _doubleClick, _disposed, _processingCapture, _cancellingPointer;
     private int _pointerButtons, _inputVersion;
     private double _pointerX, _pointerY;
     /// <summary>Native routing must remain active until pending loss has actually been processed.</summary>
     public bool HasPointerCaptureOverride => !_disposed && (_captureTarget != null || _pendingCaptureTarget != null);
     private static bool PointerTargetEnabled(Element target, bool captured) => (captured || target.IsConnected && !Document.IsInert(target))
         && !(target.LocalName == "button" && FormValidation.Disabled(target));
-    public void PointerButton(double x, double y, bool down)
+    public void PointerButton(double x, double y, bool down) => PointerButton(x, y, down, false);
+    /// <summary>Primary button edge. <paramref name="doubleClick"/> is the platform's own classification of this press:
+    /// its click has <c>detail</c> 2 and <c>dblclick</c> follows on the same target. It is ignored on release.</summary>
+    public void PointerButton(double x, double y, bool down, bool doubleClick)
     {
         if (!_disposed && ScrollbarButton(x, y, down)) return;
         if (_disposed || !down && !_pointerDown && !HasPointerCaptureOverride) return;
@@ -31,6 +34,7 @@ public sealed partial class DocumentInput
         if (down)
         {
             ResetPress();
+            _doubleClick = doubleClick;
             _pressed = target; _pointerDownTarget = target; _suppressMouse = false;
             _document.SequentialFocusStartingPoint = target as HTMLElement;
             if (target == null) { _document.FocusFromPointer(null); return; }
@@ -67,8 +71,12 @@ public sealed partial class DocumentInput
                 while (clickTarget != null && (target == null || !clickTarget.Contains(target))) clickTarget = clickTarget.ParentElement;
             if ((captured || pressed != null) && clickTarget != null && PointerTargetEnabled(clickTarget, captured) && (ActivationTarget(clickTarget) is not { } activation || PointerTargetEnabled(activation, captured)))
             {
-                Dispatch(clickTarget, new PointerEvent("click", new PointerEventInit { Bubbles = true, Cancelable = true, Composed = true, ClientX = x, ClientY = y, Detail = 1, PointerId = MousePointerId, PointerType = "mouse", IsPrimary = false }));
+                Dispatch(clickTarget, new PointerEvent("click", new PointerEventInit { Bubbles = true, Cancelable = true, Composed = true, ClientX = x, ClientY = y, Detail = _doubleClick ? 2 : 1, PointerId = MousePointerId, PointerType = "mouse", IsPrimary = false }));
                 if (ActivationTarget(clickTarget) != null) PointerActivationCount++;
+                // The click listener may withdraw the document or remove, disable or inert the target.
+                if (_doubleClick && !_disposed && version == _inputVersion && clickTarget.IsConnected && PointerTargetEnabled(clickTarget, captured)
+                    && (ActivationTarget(clickTarget) is not { } doubled || PointerTargetEnabled(doubled, captured)))
+                    Dispatch(clickTarget, new MouseEvent("dblclick", new MouseEventInit { Bubbles = true, Cancelable = true, Composed = true, ClientX = x, ClientY = y, Detail = 2 }));
             }
             if (_disposed || version != _inputVersion) return;
             var physical = HitTarget(x, y);

@@ -1,2 +1,5 @@
 #nullable enable
 NecronomiDom.Css.Om.CSSStyleDeclaration.SetPixelTranslation(double x, double y) -> void
+NecronomiDom.Dom.DocumentInput.HasFocusNavigation.get -> bool
+NecronomiDom.Dom.DocumentInput.Key(NecronomiDom.Dom.KeyboardEvent! input, string? text, out bool handled) -> bool
+NecronomiDom.Dom.DocumentInput.PointerButton(double x, double y, bool down, bool doubleClick) -> void

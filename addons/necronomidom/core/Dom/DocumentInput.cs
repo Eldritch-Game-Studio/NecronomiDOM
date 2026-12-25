@@ -183,8 +183,22 @@ public sealed partial class DocumentInput : IDisposable
             if (!_disposed && version == _inputVersion) UpdateMouseBoundary(physical, x, y, buttons);
         }
     }
-    public bool Key(KeyboardEvent input, string? text = null)
+    /// <summary>A DOM element is focused, or sequential navigation can focus one.</summary>
+    public bool HasFocusNavigation
     {
+        get
+        {
+            if (_document.FocusedElement != null) return true;
+            foreach (var element in _tabOrder) if (_document.IsFocusable(element)) return true;
+            return false;
+        }
+    }
+    public bool Key(KeyboardEvent input, string? text = null) => Key(input, text, out _);
+    /// <summary>As <see cref="Key(KeyboardEvent, string?)"/>; <paramref name="handled"/> reports whether the document used
+    /// the key (canceled event, focus change, text edit, scroll or activation), so hosts can propagate the others.</summary>
+    public bool Key(KeyboardEvent input, string? text, out bool handled)
+    {
+        handled = true;
         ValidateTransientState();
         var focused = _document.FocusedElement;
         int version = _inputVersion;
@@ -192,13 +206,16 @@ public sealed partial class DocumentInput : IDisposable
         bool allowed = (focused as EventTarget ?? _document.Body ?? (EventTarget)_document).DispatchUserEvent(input);
         if (!allowed) { if (input.Key == " ") ClearSpace(); if (input.Key == "Enter") ClearEnter(); return false; }
         if (_disposed || version != _inputVersion) return false;
+        handled = !ReferenceEquals(focused, _document.FocusedElement);
         if (input.Type == "keydown")
         {
-            if (input.Key == "Tab") return MoveSequential(input.ShiftKey);
-            if (ReferenceEquals(focused, _document.FocusedElement) && EditKey(focused, input, text)) return true;
-            if (ScrollKey(focused, input)) return true;
+            if (input.Key == "Tab") { handled |= HasFocusNavigation; return MoveSequential(input.ShiftKey); }
+            handled |= OwnsKey(focused, input);
+            if (ReferenceEquals(focused, _document.FocusedElement) && EditKey(focused, input, text)) { handled = true; return true; }
+            if (ScrollKey(focused, input)) { handled = true; return true; }
             if (input.Key == "Enter" && ActivationTarget(focused) is { } enter)
             {
+                handled |= Enabled(enter);
                 if (enter.LocalName == "button" && Enabled(enter)) { _enterTarget = enter; enter.PseudoState |= ElementPseudoState.Active; }
                 return Activate(enter);
             }
@@ -208,10 +225,21 @@ public sealed partial class DocumentInput : IDisposable
         else if (input.Type == "keyup" && input.Key == " ")
         {
             var space = _spaceTarget; ClearSpace();
+            handled |= space != null;
             if (space != null && ReferenceEquals(space, _document.FocusedElement)) return Activate(space);
         }
-        else if (input.Type == "keyup" && input.Key == "Enter") ClearEnter();
+        else if (input.Type == "keyup" && input.Key == "Enter") { handled |= _enterTarget != null; ClearEnter(); }
         return true;
+    }
+    // Keys the focused element or scroll container uses even when this press changes nothing: a composing character,
+    // a repeated Space on a button, a scroll key at the edge.
+    private bool OwnsKey(HTMLElement? focused, KeyboardEvent input)
+    {
+        if (input.AltKey || input.CtrlKey || input.MetaKey) return false;
+        if (focused is ITextControl { ReadOnly: false } && TextControlState.For(focused) != null && Printable(input.Key)) return true;
+        if (input.Key == " " && focused is { LocalName: "button" }) return Enabled(focused);
+        return input.Key is "ArrowUp" or "ArrowDown" or "ArrowLeft" or "ArrowRight" or "Home" or "End" or "PageUp" or "PageDown" or " "
+            && HasUserScrollAncestor(focused ?? _document.Body);
     }
     private bool Activate(HTMLElement target)
     {

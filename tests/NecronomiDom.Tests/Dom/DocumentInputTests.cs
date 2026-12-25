@@ -137,4 +137,102 @@ public sealed class DocumentInputTests
             Assert.That(input.Navigate("up"), Is.False); Assert.That(doc.FocusedElement!.Id, Is.EqualTo("d"));
         }
     }
+    private static List<string> ClickLog(Document doc)
+    {
+        var log = new List<string>();
+        foreach (string type in new[] { "pointerdown", "mousedown", "pointerup", "mouseup", "click", "dblclick" })
+            doc.AddEventListener(type, new DelegateEventListener(e =>
+                log.Add(type is "click" or "dblclick" ? $"{type}:{((Element)e.Target!).Id}:{((UIEvent)e).Detail}" : type)));
+        return log;
+    }
+    private static void Click(DocumentInput input, double y, bool doubleClick, double? release = null)
+    { input.PointerButton(8, y, true, doubleClick); input.PointerButton(8, release ?? y, false); }
+    private static double CenterY(Document doc, string id)
+    {
+        int index = 0;
+        foreach (Element element in doc.QuerySelectorAll("*")) { if (element.Id == id) return index * 40 + 20; index++; }
+        throw new ArgumentException(id);
+    }
+    [Test]
+    public void PlatformDoubleClickSetsDetailAndFollowsTheSecondClick()
+    {
+        var (doc, input, _) = Fixture("<button id=a>A</button>");
+        using (input)
+        {
+            double y = CenterY(doc, "a"); var log = ClickLog(doc);
+            Click(input, y, false); Click(input, y, true);
+            string[] edges = { "pointerdown", "mousedown", "pointerup", "mouseup" };
+            Assert.That(log, Is.EqualTo(new List<string>([.. edges, "click:a:1", .. edges, "click:a:2", "dblclick:a:2"])));
+            Assert.That(input.PointerActivationCount, Is.EqualTo(2));
+            log.Clear(); Click(input, y, false); Click(input, y, false); input.PointerButton(8, y, true); input.PointerButton(8, y, false, true);
+            Assert.That(log.FindAll(entry => entry.Contains("click")), Is.EqualTo(new[] { "click:a:1", "click:a:1", "click:a:1" }),
+                "Unflagged presses are single clicks however close together; the flag on a release means nothing.");
+        }
+    }
+    [Test]
+    public void DoubleClickFollowsTheClickTargetAndDefaults()
+    {
+        var (doc, input, _) = Fixture("<div id=slot><b id=icon>I</b><b id=label>L</b></div><button id=b>B</button>");
+        using (input)
+        {
+            var log = ClickLog(doc); double icon = CenterY(doc, "icon"), label = CenterY(doc, "label"), b = CenterY(doc, "b");
+            List<string> Clicks() { var result = log.FindAll(entry => entry.Contains("click")); log.Clear(); return result; }
+            Click(input, icon, true, label);
+            Assert.That(Clicks(), Is.EqualTo(new[] { "click:slot:2", "dblclick:slot:2" }), "Different press and release targets share their nearest common ancestor.");
+            input.PointerButton(8, icon, true, true); input.ReleaseInput(); input.PointerButton(8, icon, false);
+            Click(input, icon, false);
+            Assert.That(Clicks(), Is.EqualTo(new[] { "click:icon:1" }), "A canceled double press leaves no state behind.");
+            input.PointerButton(8, icon, true, true); doc.GetElementById("b")!.SetPointerCapture(1); input.PointerButton(8, icon, false);
+            Assert.That(Clicks(), Is.EqualTo(new[] { "click:b:2", "dblclick:b:2" }), "Captured pairs belong to the capture target.");
+            var prevent = new DelegateEventListener(e => e.PreventDefault());
+            doc.AddEventListener("click", prevent); Click(input, b, true); doc.RemoveEventListener("click", prevent);
+            Assert.That(Clicks(), Is.EqualTo(new[] { "click:b:2", "dblclick:b:2" }));
+            doc.GetElementById("b")!.AddEventListener("click", new DelegateEventListener(_ => doc.GetElementById("b")!.Remove()));
+            Click(input, b, true);
+            Assert.That(Clicks(), Is.EqualTo(new[] { "click:b:2" }), "A target removed by its click gets no dblclick.");
+        }
+    }
+    private static bool Handled(DocumentInput input, string type, string key, string? text = null, bool repeat = false)
+    { input.Key(Key(type, key, repeat: repeat), text, out bool handled); return handled; }
+    [Test]
+    public void KeysWithoutADocumentUseAreNotHandled()
+    {
+        var (doc, input, _) = Fixture("<p>Hint</p>");
+        using (input)
+        {
+            Assert.That(input.HasFocusNavigation, Is.False);
+            foreach (string key in new[] { "e", "Escape", "Enter", " ", "Tab", "ArrowDown", "Shift", "PageDown" })
+            {
+                Assert.That(Handled(input, "keydown", key), Is.False, key);
+                Assert.That(Handled(input, "keyup", key), Is.False, key);
+            }
+            doc.AddEventListener("keydown", new DelegateEventListener(e => { if (((KeyboardEvent)e).Key == "e") e.PreventDefault(); }));
+            Assert.That(Handled(input, "keydown", "e"), Is.True); Assert.That(Handled(input, "keydown", "f"), Is.False);
+        }
+    }
+    [Test]
+    public void HandledReportsFocusActivationEditingAndListenerUse()
+    {
+        var (doc, input, _) = Fixture("<button id=a>A</button><input id=t type=text maxlength=1><input id=r type=text readonly>");
+        using (input)
+        {
+            Assert.That(Handled(input, "keydown", "e"), Is.False);
+            Assert.That(Handled(input, "keydown", "Tab"), Is.True); Assert.That(doc.FocusedElement!.Id, Is.EqualTo("a"));
+            Assert.That(Handled(input, "keydown", "Enter"), Is.True); Assert.That(Handled(input, "keyup", "Enter"), Is.True);
+            Assert.That(Handled(input, "keydown", " "), Is.True); Assert.That(Handled(input, "keydown", " ", repeat: true), Is.True);
+            Assert.That(Handled(input, "keyup", " "), Is.True);
+            Assert.That(Handled(input, "keydown", "e"), Is.False); Assert.That(Handled(input, "keydown", "Escape"), Is.False);
+            ((HTMLElement)doc.GetElementById("t")!).Focus();
+            Assert.That(Handled(input, "keydown", "e", "e"), Is.True);
+            Assert.That(Handled(input, "keydown", "e", "e"), Is.True, "Typing into a full field is still typing.");
+            Assert.That(Handled(input, "keydown", "e", ""), Is.True, "A composing character has no text yet.");
+            Assert.That(Handled(input, "keydown", "Backspace"), Is.True); Assert.That(Handled(input, "keydown", "Enter"), Is.True);
+            Assert.That(Handled(input, "keydown", "F5"), Is.False); Assert.That(Handled(input, "keydown", "Escape"), Is.False);
+            ((HTMLElement)doc.GetElementById("r")!).Focus();
+            Assert.That(Handled(input, "keydown", "e", "e"), Is.False); Assert.That(Handled(input, "keydown", "Home"), Is.True);
+            ((HTMLElement)doc.GetElementById("a")!).Focus();
+            doc.AddEventListener("keydown", new DelegateEventListener(_ => ((HTMLElement)doc.GetElementById("t")!).Focus()));
+            Assert.That(Handled(input, "keydown", "/"), Is.True, "A shortcut that moves focus used the key.");
+        }
+    }
 }

@@ -6,7 +6,7 @@
     "addons/necronomidom/core/Css/Data/supported-properties.json": "0a27a16b96c76540a646af8df7257cc809e8bc07395198dc5632842862626492",
     "addons/necronomidom/runtime/DocumentHost.DeveloperReload.cs": "751b5ad50572929471a244281ba8259c7c2e1506aad49b34f15ec5f2016d64b3",
     "addons/necronomidom/runtime/DocumentHost.Inspector.cs": "b38b4f2848879e436da7197f785db78fc3f544e5d07cc1fe686073865b81bdd8",
-    "native/src/DocumentHost.Scripting.cs": "41b328b02e2268600b11257e09202c229ce4c99fa9a076773ccd1d37d2592dd5"
+    "native/src/DocumentHost.Scripting.cs": "47149121f86d86dd3371b28dce797cd0297c37ee709d482e3fbfeb9c0c32296d"
   },
   "description": "Admission is not unrestricted implementation of a property's CSS grammar. Computed values, formatting context, resources and the constraints below determine renderability. Hidden display:none subtrees do not exercise rendering validation.",
   "elements": [
