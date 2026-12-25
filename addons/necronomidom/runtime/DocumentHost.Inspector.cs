@@ -30,19 +30,36 @@ public partial class DocumentHost
     [BindMethod(Name = "get_inspector_selection")]
     public string GetInspectorSelection() => InspectorSelection;
     [BindMethod(Name = "open_inspector")]
-    public void OpenInspector() => AttachInspector().Open();
+    public void OpenInspector()
+    {
+        using var errors = new HostErrorScope(this, DocumentPath);
+        AttachInspector().Open();
+    }
     [BindMethod(Name = "close_inspector")]
     public void CloseInspector() { if (InspectorOpen) _developerInspector!.Close(); }
     [BindMethod(Name = "toggle_inspector")]
-    public void ToggleInspector() { if (InspectorOpen) CloseInspector(); else OpenInspector(); }
+    public void ToggleInspector()
+    {
+        using var errors = new HostErrorScope(this, DocumentPath);
+        if (InspectorOpen) CloseInspector(); else OpenInspector();
+    }
     [BindMethod(Name = "begin_inspector_pick")]
-    public void BeginInspectorPick() { OpenInspector(); _developerInspector!.BeginPick(); }
+    public void BeginInspectorPick()
+    {
+        using var errors = new HostErrorScope(this, DocumentPath);
+        OpenInspector(); _developerInspector!.BeginPick();
+    }
     /// <summary>Coordinates are document-local CSS pixels, not viewport/window pixels.</summary>
     [BindMethod(Name = "pick_inspector_element")]
-    public bool PickInspectorElement(double x, double y) { OpenInspector(); return _developerInspector!.Pick(x, y); }
+    public bool PickInspectorElement(double x, double y)
+    {
+        using var errors = new HostErrorScope(this, DocumentPath);
+        OpenInspector(); return _developerInspector!.Pick(x, y);
+    }
     [BindMethod(Name = "select_inspector_element")]
     public bool SelectInspectorElement(string selector)
     {
+        using var errors = new HostErrorScope(this, DocumentPath);
         OpenInspector();
         Element? element = Document?.QuerySelector(selector);
         if (element == null) return false;
@@ -50,5 +67,9 @@ public partial class DocumentHost
         return true;
     }
     [BindMethod(Name = "get_inspector_report")]
-    public string GetInspectorReport() => InspectorOpen ? _developerInspector!.CaptureReport() : "";
+    public string GetInspectorReport()
+    {
+        using var errors = new HostErrorScope(this, DocumentPath);
+        return InspectorOpen ? _developerInspector!.CaptureReport() : "";
+    }
 }

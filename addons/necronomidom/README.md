@@ -28,7 +28,7 @@ Install the **full ZIP** and use Godot .NET. Add this line to your project's `.c
 <Import Project="addons/necronomidom/NecronomiDom.targets" />
 ```
 
-Attach `res://addons/necronomidom/runtime/DocumentHost.cs` to a `Control` to use the full C# DOM API, CSSOM and typed state bindings.
+Then add a plain `Control` under your `CanvasLayer`, attach `res://addons/necronomidom/runtime/DocumentHost.cs` to it, build, and set **Document Path**. This C# class gives you the full DOM API, CSSOM and typed state bindings. It is not the native `DocumentHost` in **Add Node**: `GetNode<DocumentHost>()` on that node throws `InvalidCastException`.
 
 Managed editor assembly reload withdraws the host's native callbacks and paint
 resources before unloading, then reconstructs mounted documents from their

@@ -37,12 +37,14 @@ public partial class RetainedPaintSmoke : Godot.Node
     private DocumentHost _host = null!;
     private FontFile? _sourceFont;
     private RenderSyncWarnings? _warnings;
+    private readonly EngineErrorLog _errors = new();
     private string _directory = "";
     private int _failures;
 
     public override async void _Ready()
     {
-        try { await Run(); }
+        OS.AddLogger(_errors);
+        try { await Run(); await CompileEveryShader(); }
         catch (Exception error) { _failures++; GD.PushError(error.ToString()); }
         finally
         {
@@ -56,10 +58,34 @@ public partial class RetainedPaintSmoke : Godot.Node
                 Check(GodotObject.InstanceFromId(fontId) == null, "fixture shutdown frees its imported source font");
             }
             if (_warnings != null) OS.RemoveLogger(_warnings);
+            OS.RemoveLogger(_errors);
+            CheckShaders();
             if (_directory.Length > 0 && Directory.Exists(_directory)) Directory.Delete(_directory, true);
             GD.Print("RETAINED_PAINT_SMOKE_RESULT " + (_failures == 0 ? "PASS" : "FAIL"));
             GetTree().Quit(_failures == 0 ? 0 : 1);
         }
+    }
+
+    /// <summary>Draws with each addon shader, so one the documents above do not use is compiled too.</summary>
+    private async Task CompileEveryShader()
+    {
+        if (!Rendering) return; // The dummy renderer compiles nothing.
+        const string root = "res://addons/necronomidom/shaders/";
+        var layer = new CanvasLayer(); AddChild(layer);
+        string[] shaders = DirAccess.GetFilesAt(root).Where(file => file.EndsWith(".gdshader", StringComparison.Ordinal)).ToArray();
+        foreach (string file in shaders)
+            layer.AddChild(new ColorRect { Size = new Vector2(8, 8), Material = new ShaderMaterial { Shader = GD.Load<Shader>(root + file) } });
+        await CaptureDocument();
+        await NextFrames(3);
+        layer.QueueFree();
+        Check(shaders.Length > 0, $"{shaders.Length} addon shaders drawn");
+    }
+
+    private void CheckShaders()
+    {
+        string[] errors = _errors.ShaderErrors;
+        foreach (string error in errors) GD.Print("RETAINED_PAINT_SMOKE shader error: " + error);
+        if (Rendering) Check(errors.Length == 0, "every shader compiles with " + RenderingServer.GetCurrentRenderingMethod());
     }
 
     private async Task NextFrames(int count)

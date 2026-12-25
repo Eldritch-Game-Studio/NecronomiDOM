@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "profile": "Bounded native renderer",
   "description": "Admission is not unrestricted implementation of a property's CSS grammar. Computed values, formatting context, resources and the constraints below determine renderability. Hidden display:none subtrees do not exercise rendering validation.",
-  "elements": ["html", "body", "div", "main", "section", "p", "span", "button", "a", "img", "input", "textarea"],
+  "elements": ["html", "body", "div", "main", "section", "header", "footer", "nav", "article", "aside", "p", "span", "button", "a", "img", "input", "textarea"],
   "inlineElements": ["span", "a"],
   "pseudoClasses": ["root", "empty", "first-child", "last-child", "only-child", "nth-child", "nth-last-child", "first-of-type", "last-of-type", "only-of-type", "nth-of-type", "nth-last-of-type", "is", "not", "where", "has", "scope", "enabled", "disabled", "focus", "focus-visible", "focus-within", "hover", "active"],
   "stylesheetRuleTypes": ["CSSStyleRule", "CSSMediaRule", "CSSNestedDeclarations", "CSSFontFaceRule"],
@@ -104,7 +104,7 @@
     {"name": "Inactive initial values", "constraint": "Other properties can remain at initial computed serialization without enabling their feature. Initial currentcolor values and perspective-origin when perspective is none have explicit inert exceptions."}
   ],
   "rejections": [
-    "Rendered elements outside the element list, non-text-editable input types, and attached shadow roots.",
+    "Rendered elements outside the element list, including h1-h6 (their user-agent margins and fractional font sizes are outside the profile), non-text-editable input types, and attached shadow roots.",
     "Pseudo-elements and pseudo-classes outside the list, including visited. Nested selector arguments are validated recursively.",
     "Stylesheet rules outside the rule-type list, including @supports, @container, @layer and @keyframes, even where the parser/CSSOM can represent them.",
     "Non-initial properties outside the admission list (except explicitly documented conditional/inert cases).",

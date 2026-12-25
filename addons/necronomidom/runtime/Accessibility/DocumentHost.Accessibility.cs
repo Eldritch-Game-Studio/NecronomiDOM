@@ -69,6 +69,7 @@ public partial class DocumentHost
     public override Rid _GetFocusedAccessibilityElement() => _nativeAccessibility?.Focused(Document?.FocusedElement, GetAccessibilityElement()) ?? GetAccessibilityElement();
     public override void _Notification(int what)
     {
+        using var errors = new HostErrorScope(this);
         // Before the first Ready the paint node has not acquired a parent to free it.
         if (what == NotificationPredelete && !_readyInitialized) _paint.Free();
         if (what == NotificationAccessibilityInvalidate)

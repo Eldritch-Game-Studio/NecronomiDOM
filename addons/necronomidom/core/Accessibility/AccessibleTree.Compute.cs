@@ -131,7 +131,7 @@ public sealed partial class AccessibleTree
         {
             bool block = child is Element e && (_display != null
                 ? _display(e) is not ("inline" or "inline-block" or "inline-flex" or "inline-grid" or "contents" or "none")
-                : e.LocalName is "div" or "p" or "br" or "li" or "section" or "article" or "h1" or "h2" or "h3" or "h4" or "h5" or "h6");
+                : e.LocalName is "div" or "p" or "br" or "li" or "main" or "section" or "header" or "footer" or "nav" or "article" or "aside" or "h1" or "h2" or "h3" or "h4" or "h5" or "h6");
             if (block && builder.Length != 0) builder.Append(' ');
             builder.Append(TextAlternative(child, false, includeHidden, inLabelledBy, true));
             if (block) builder.Append(' ');
