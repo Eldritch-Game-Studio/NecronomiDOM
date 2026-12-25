@@ -218,7 +218,8 @@ public sealed class StyleComputedReuseTests
     public void RelationalGlobalRestylesReuseStableValuesWithoutFreezingAncestorDependencies(
         string declarations, string property, string selectedValue)
     {
-        string css = "#p:has(#c.selected)" + declarations;
+        // Form validity has no invalidation bound, so its :has() keeps every change a whole-document refresh.
+        string css = "form:has(:invalid){color:red}#p:has(#c.selected)" + declarations;
         var (doc, styles) = Load(true, css); var (control, reference) = Load(false, css);
         Compare(doc, styles, control, reference);
         foreach (string classes in new[] { "selected", "", "selected" })
