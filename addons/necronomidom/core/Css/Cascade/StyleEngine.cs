@@ -281,17 +281,21 @@ namespace NecronomiDom.Css.Cascade
         {
             // Style and link attributes select, type or scope a whole sheet.
             if (e is HTMLStyleElement || e.LocalName == "link") Invalidate();
-            else RecordChange(e, localName == ":state" ? ChangeKind.State :
-                localName == "style" ? ChangeKind.InlineStyle : localName == "class" ? ChangeKind.Class : ChangeKind.Element);
+            else
+            {
+                RecordHasAttribute(e, localName, oldValue);
+                RecordChange(e, localName == ":state" ? ChangeKind.State :
+                    localName == "style" ? ChangeKind.InlineStyle : localName == "class" ? ChangeKind.Class : ChangeKind.Element);
+            }
             _previousSink?.AttributeChanged(e, localName, oldValue);
         }
         void IDomChangeSink.CharacterDataChanged(CharacterData n)
         {
             if (n.ParentNode is HTMLStyleElement) Invalidate();
-            else if (n.ParentNode is Element parent) RecordChange(parent, ChangeKind.Children);
+            else if (n.ParentNode is Element parent) { RecordHasStructure(n, parent, removed: false); RecordChange(parent, ChangeKind.Children); }
             _previousSink?.CharacterDataChanged(n);
         }
-        void IDomChangeSink.NodeInserted(Node n) { _sourcesDirty = true; RecordChange(n, ChangeKind.Inserted); _previousSink?.NodeInserted(n); }
-        void IDomChangeSink.NodeRemoved(Node n, Node oldParent) { _sourcesDirty = true; RecordChange(n, ChangeKind.Removed, oldParent); _previousSink?.NodeRemoved(n, oldParent); }
+        void IDomChangeSink.NodeInserted(Node n) { _sourcesDirty = true; RecordHasStructure(n, n.ParentNode, removed: false); RecordChange(n, ChangeKind.Inserted); _previousSink?.NodeInserted(n); }
+        void IDomChangeSink.NodeRemoved(Node n, Node oldParent) { _sourcesDirty = true; RecordHasStructure(n, oldParent, removed: true); RecordChange(n, ChangeKind.Removed, oldParent); _previousSink?.NodeRemoved(n, oldParent); }
     }
 }

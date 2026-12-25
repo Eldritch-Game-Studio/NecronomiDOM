@@ -259,7 +259,7 @@ public sealed class StyleInvalidationTests
     }
 
     [Test]
-    public void HasSelectorsRestyleTheDocument()
+    public void HasSelectorsRestyleTheAnchor()
     {
         var (doc, styles) = Load("div:has(.on) { color: red }", "<div id=d><p><span id=s>s</span></p></div>");
         doc.GetElementById("s")!.ClassName = "on";
