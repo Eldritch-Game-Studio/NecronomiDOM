@@ -141,6 +141,8 @@ public sealed class StyleHasInvalidationTests
         { if (on) d.GetElementById(id)!.SetAttribute(name, "v"); else d.GetElementById(id)!.RemoveAttribute(name); }
         static void State(Document d, string id, ElementPseudoState state, bool on)
         { var e = d.GetElementById(id)!; e.PseudoState = on ? e.PseudoState | state : e.PseudoState & ~state; }
+        static Element Item(Document d) { var e = d.CreateElement("b"); e.ClassName = "item"; return e; }
+        static Element Z(Document d) { var e = d.CreateElement("b"); e.ClassName = "z"; return e; }
         static TestCaseData Case(string selector, string subject, Action<Document, bool> toggle)
             => new TestCaseData(selector, subject, toggle).SetArgDisplayNames(selector);
         yield return Case("#s:has(.on)", "s", (d, on) => Class(d, "a2", on));
@@ -150,6 +152,8 @@ public sealed class StyleHasInvalidationTests
         yield return Case("#a:has(~ .item .on)", "a", (d, on) => Class(d, "b1", on));
         yield return Case("#a:has(+ .item > .on)", "a", (d, on) => Class(d, "b1", on));
         yield return Case("#a:has(+ .item + .on)", "a", (d, on) => Class(d, "c", on));
+        yield return Case("section:has(.item + .z)", "s", (d, on) => { if (on) d.GetElementById("a1")!.Append(Item(d), Z(d)); else d.QuerySelectorAll("#a1 > b").Cast<Element>().ToList().ForEach(e => e.Remove()); });
+        yield return Case("section:has(i + p)", "s", (d, on) => { d.QuerySelector("#b > u")?.Remove(); if (d.QuerySelector("#b > i") == null) d.GetElementById("b")!.Prepend(d.CreateElement("i")); if (!on) d.GetElementById("b")!.InsertBefore(d.CreateElement("u"), d.GetElementById("b1")); });
         yield return Case("#s:has(#z)", "s", (d, on) => { var e = d.QuerySelector("#s > :last-child")!; e.Id = on ? "z" : "c"; });
         yield return Case("#s:has([data-k=v])", "s", (d, on) => Attribute(d, "a2", "data-k", on));
         yield return Case("#s:has([class~=on])", "s", (d, on) => Class(d, "a2", on));
@@ -199,23 +203,37 @@ public sealed class StyleHasInvalidationTests
     [Test]
     public void ChangesHiddenByALaterRemovalInTheSameBatchStillReachTheAnchor()
     {
-        var (doc, styles) = Load("#s:has(.on){color:red}", Family);
+        // The anchor is above every changed parent, so only the recorded dependency can reach it.
+        var (doc, styles) = Load("body:has(.on){color:red}", "<main>" + Family + "</main>");
         Element a = doc.GetElementById("a")!, a1 = doc.GetElementById("a1")!, a2 = doc.GetElementById("a2")!;
+        string Body() => styles.GetComputedStyle(doc.Body!).GetPropertyValue("color");
         a2.ClassName = "on";
-        Assert.That(Color(styles, doc, "s"), Is.EqualTo(Red));
+        Assert.That(Body(), Is.EqualTo(Red));
         // Before the next read: unmatched, detached from its parent, then the parent detached too.
         a2.ClassName = "";
         a2.Remove();
         a1.Remove();
         a.Remove();
-        Assert.That(Color(styles, doc, "s"), Is.Not.EqualTo(Red));
+        Assert.That(Body(), Is.Not.EqualTo(Red));
         a2.ClassName = "on";
         a.AppendChild(a2);
         doc.GetElementById("s")!.AppendChild(a);
-        Assert.That(Color(styles, doc, "s"), Is.EqualTo(Red));
+        Assert.That(Body(), Is.EqualTo(Red));
         a.Remove();
         a2.ClassName = "";
-        Assert.That(Color(styles, doc, "s"), Is.Not.EqualTo(Red));
+        Assert.That(Body(), Is.Not.EqualTo(Red));
+    }
+
+    [Test]
+    public void InsertedAndRemovedHoverReachesTheAnchor()
+    {
+        var (doc, styles) = Load("body:has(.item:hover){color:red}", "<main>" + Family + "</main>");
+        var hot = doc.CreateElement("b");
+        hot.PseudoState = ElementPseudoState.Hover;
+        doc.GetElementById("a2")!.AppendChild(hot);
+        Assert.That(styles.GetComputedStyle(doc.Body!).GetPropertyValue("color"), Is.EqualTo(Red));
+        hot.Remove();
+        Assert.That(styles.GetComputedStyle(doc.Body!).GetPropertyValue("color"), Is.Not.EqualTo(Red));
     }
 
     // Randomized differential test: selectors combine every invalidation feature with :has() in subject, ancestor,
@@ -223,7 +241,7 @@ public sealed class StyleHasInvalidationTests
     private static readonly string[] Tags = { "div", "p", "section", "fieldset", "input", "bdi" };
     private static readonly string[] Classes = { "a", "b", "c" };
     private static string Pick(Random random, params string[] items) => items[random.Next(items.Length)];
-    private static string Simple(Random random, int depth) => random.Next(depth > 1 ? 14 : 18) switch
+    private static string Simple(Random random, int depth) => random.Next(depth > 1 ? 20 : 24) switch
     {
         0 or 1 or 2 or 3 => "." + Pick(random, Classes),
         4 => "#" + Pick(random, "x", "y"),
@@ -234,32 +252,39 @@ public sealed class StyleHasInvalidationTests
         9 => Pick(random, ":dir(rtl)", ":lang(fr)"),
         10 => ":nth-child(odd of ." + Pick(random, Classes) + ")",
         11 or 12 or 13 => Pick(random, Tags),
-        14 => ":not(" + Complex(random, depth + 1) + ")",
-        15 => ":is(" + Complex(random, depth + 1) + "," + Complex(random, depth + 1) + ")",
-        16 => ":where(" + Complex(random, depth + 1) + ")",
+        14 or 15 or 16 or 17 or 18 or 19 => "." + Pick(random, Classes),
+        20 => ":not(" + Complex(random, depth + 1) + ")",
+        21 => ":is(" + Complex(random, depth + 1) + "," + Complex(random, depth + 1) + ")",
+        22 => ":where(" + Complex(random, depth + 1) + ")",
         _ => ":nth-last-child(1 of " + Complex(random, depth + 1) + ")",
     };
     private static string Compound(Random random, int depth)
     {
         // At most one simple selector may start with a tag name.
-        string first = Simple(random, depth), second = random.Next(3) == 0 ? Simple(random, depth) : "";
+        string first = Simple(random, depth), second = random.Next(5) == 0 ? Simple(random, depth) : "";
         return char.IsLetter(second.FirstOrDefault()) ? first : first + second;
     }
     private static string Complex(Random random, int depth)
         => Compound(random, depth) + (random.Next(3) == 0 ? Pick(random, " ", " > ", " + ", " ~ ") + Compound(random, depth) : "");
     private static string Has(Random random)
         => ":has(" + Pick(random, "", "", "> ", "+ ", "~ ") + Complex(random, 0) + (random.Next(4) == 0 ? "," + Pick(random, "", "> ", "~ ") + Complex(random, 0) : "") + ")";
-    private static string Rule(Random random, string body)
+    private static string Rule(Random random, Element root, string body)
     {
-        string anchor = Pick(random, "." + Pick(random, Classes), Pick(random, Tags), "", "[data-k]") + Has(random);
+        string anchor = "";
+        // A selector matching some but not many elements is one that mutations can toggle.
+        for (int attempt = 0; attempt < 40; attempt++)
+        {
+            anchor = Pick(random, "." + Pick(random, Classes), Pick(random, Tags), "", "[data-k]") + Has(random);
+            if (root.QuerySelectorAll(anchor).Length is > 0 and < 6) break;
+        }
         return random.Next(10) switch
         {
             0 or 1 or 2 => anchor + body,
             3 => anchor + " " + Compound(random, 1) + body,
             4 => anchor + Pick(random, " + ", " ~ ") + Compound(random, 1) + body,
-            5 => "." + Pick(random, Classes) + ":not(" + Has(random) + ")" + body,
+            5 => "." + Pick(random, Classes) + ":not(" + anchor + ")" + body,
             6 => ":is(" + anchor + " " + Compound(random, 1) + ", #x)" + body,
-            7 => "." + Pick(random, Classes) + "{&" + Has(random) + body + "}",
+            7 => "." + Pick(random, Classes) + "{&" + anchor[Math.Max(0, anchor.IndexOf(":has", StringComparison.Ordinal))..] + body + "}",
             8 => anchor + "{& > " + Compound(random, 1) + body + Compound(random, 1) + " &" + body + "}",
             _ => "@scope(" + anchor + "){" + Compound(random, 1) + body + "}",
         };
@@ -279,10 +304,10 @@ public sealed class StyleHasInvalidationTests
     public void RandomMutationsMatchFullReconciliation([Range(0, 79)] int seed)
     {
         var random = new Random(seed);
-        int rules = 1 + random.Next(4);
-        string css = string.Join("\n", Enumerable.Range(0, rules).Select(i => Rule(random, "{--r" + i + ":1;order:" + i + "}")));
+        // Mostly one rule and one mutation: more of either restyles more, which hides a missed dependency.
+        int rules = random.Next(4) == 0 ? 2 + random.Next(3) : 1;
         string[] properties = Enumerable.Range(0, rules).Select(i => "--r" + i).Append("order").ToArray();
-        var doc = Import(css, "<div id=root></div>");
+        var doc = Import("", "<main><div id=root></div></main>");
         var root = doc.GetElementById("root")!;
         Element Make()
         {
@@ -292,11 +317,15 @@ public sealed class StyleHasInvalidationTests
             if (element is HTMLInputElement && random.Next(2) == 0) element.SetAttribute("type", "checkbox");
             return element;
         }
+        static Element Deepest(List<Element> parents) => parents.MaxBy(e => { int depth = 0; for (Element? n = e; n != null; n = n.ParentElement) depth++; return depth; })!;
         for (int i = 0; i < 25; i++)
         {
             var parents = root.QuerySelectorAll(":not(input)").Cast<Element>().Append(root).ToList();
-            parents[random.Next(parents.Count)].AppendChild(Make());
+            // Deep trees keep anchors away from the changed element's parent, which every child change restyles.
+            (random.Next(3) == 0 ? parents[random.Next(parents.Count)] : Deepest(parents)).AppendChild(Make());
         }
+        string css = string.Join("\n", Enumerable.Range(0, rules).Select(i => Rule(random, root, "{--r" + i + ":1;order:" + (i + 1) + "}")));
+        doc.QuerySelector("style")!.TextContent = css;
         var styles = new StyleEngine(doc);
         var reference = Reference(doc);
         AssertFull(doc, styles, reference, properties, css + "\ninitial");
@@ -304,7 +333,7 @@ public sealed class StyleHasInvalidationTests
         for (int round = 0; round < 40; round++)
         {
             var log = new List<string>();
-            for (int i = 1 + random.Next(4); i > 0; i--)
+            for (int i = random.Next(2) == 0 ? 1 : 2 + random.Next(3); i > 0; i--)
             {
                 var elements = root.QuerySelectorAll("*").Cast<Element>().ToList();
                 if (elements.Count < 8) { root.AppendChild(Make()); continue; }
@@ -328,7 +357,7 @@ public sealed class StyleHasInvalidationTests
                         if (random.Next(3) == 0) target.RemoveAttribute(name);
                         else target.SetAttribute(name, name == "lang" ? Pick(random, "fr", "en") : Pick(random, "auto", "rtl", "ltr"));
                         break;
-                    case 9: if (elements.Count > 15) { target.Remove(); detached.Add(target); } break;
+                    case 9: if (elements.Count > 15 && target.QuerySelectorAll("*").Length < 8) { target.Remove(); detached.Add(target); } break;
                     case 10:
                         var destination = elements[random.Next(elements.Count)];
                         if (!target.Contains(destination)) { destination.InsertBefore(target, random.Next(2) == 0 ? destination.FirstChild : null); detached.Remove(target); }
