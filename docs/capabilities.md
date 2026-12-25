@@ -302,4 +302,4 @@ This list is **not renderable support** and is not a universal rejection list: i
 - `addons/necronomidom/core/Css/Data/supported-properties.json`: `0a27a16b96c76540a646af8df7257cc809e8bc07395198dc5632842862626492`
 - `addons/necronomidom/runtime/DocumentHost.DeveloperReload.cs`: `751b5ad50572929471a244281ba8259c7c2e1506aad49b34f15ec5f2016d64b3`
 - `addons/necronomidom/runtime/DocumentHost.Inspector.cs`: `6a177d3ff9d3f435d9b20ea0c486a9abf3f8498c01f20fe68b0320618dfb44ab`
-- `native/src/DocumentHost.Scripting.cs`: `5fdda1074fb520cc84d36e63df861d0d5051bfb799b8dcb388a66c99239a5d96`
+- `native/src/DocumentHost.Scripting.cs`: `7365a370b120ba34e385c213e9d17081d867d785bbdbae59520b4fba80a3c66f`

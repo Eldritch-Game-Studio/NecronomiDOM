@@ -31,7 +31,8 @@ public partial class DocumentHost
     private readonly System.Collections.Generic.Dictionary<string, IEventListener> _scriptListeners = new(StringComparer.Ordinal);
     private Document? _scriptDocument;
 
-    public DocumentHost() => CancelRequested += () => EmitSignalCancel();
+    partial void EmitScriptCancel() => EmitSignalCancel();
+    partial void ObserveScriptCancel(ref bool observed) => observed |= HasConnections(SignalName.Cancel);
 
     partial void OnDocumentLive()
     {
@@ -80,6 +81,7 @@ public partial class DocumentHost
             details["client_x"] = mouse.ClientX; details["client_y"] = mouse.ClientY;
             details["position"] = new Vector2((float)mouse.ClientX, (float)mouse.ClientY);
             details["button"] = mouse.Button; details["buttons"] = mouse.Buttons;
+            details["detail"] = mouse.Detail;
         }
         if (e is WheelEvent wheel)
         {

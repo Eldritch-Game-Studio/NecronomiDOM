@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using Godot;
 using NecronomiDom.Dom;
 using DomKeyboardEvent = NecronomiDom.Dom.KeyboardEvent;
@@ -38,6 +39,8 @@ public partial class DocumentHost
     private double _repeatRemaining;
     private static readonly double InitialRepeatSeconds = RepeatCadence.Period(0.4), RepeatSeconds = RepeatCadence.Period(0.1);
     private bool _wasAvailable;
+    // Physical keys whose press the document used; their echoes and release belong to it too.
+    private readonly HashSet<Key> _usedKeys = new();
     /// <summary>The application owns directional navigation for this host: navigate actions do not move document
     /// focus, and physical arrow keys are not reserved for scrolling.</summary>
     public bool ApplicationNavigation { get; set; }
@@ -102,6 +105,7 @@ public partial class DocumentHost
         _submitDown = false; _cancelDown = false; _navigation = Vector2.Zero; _repeatRemaining = 0;
         _nativeGuiPress = false;
         _controllerNavigation.Clear();
+        _usedKeys.Clear();
         _waitForRelease = true;
     }
     private static bool Held(StringName action) => InputMap.HasAction(action) && Godot.Input.IsActionPressed(action);
@@ -171,7 +175,7 @@ public partial class DocumentHost
             {
                 Vector2 point = GetGlobalTransformWithCanvas().AffineInverse() * mouse.Position;
                 viewport.SetInputAsHandled();
-                _documentInput.PointerButton(point.X, point.Y, mouse.Pressed); return;
+                _documentInput.PointerButton(point.X, point.Y, mouse.Pressed, mouse.DoubleClick); return;
             }
         }
         if (!Available || !HasFocus() || input is not (InputEventJoypadButton or InputEventJoypadMotion or InputEventAction)) return;
@@ -185,14 +189,61 @@ public partial class DocumentHost
         else if (input.IsAction(CancelAction))
         {
             bool pressed = input.IsPressed(), cancel = !_waitForRelease && pressed && !_cancelDown;
-            _cancelDown = pressed; viewport.SetInputAsHandled();
+            _cancelDown = pressed;
+            if (!CancelObserved) return;
+            viewport.SetInputAsHandled();
             if (cancel) CancelIntent();
         }
         else if (input.IsAction(NavLeft) || input.IsAction(NavRight) || input.IsAction(NavUp) || input.IsAction(NavDown))
             viewport.SetInputAsHandled(); // Process polls the navigation vector once, including repeated holds.
     }
     // Form submission/dialog/popover watchers are not supported by this runtime; one press is one intent.
-    private void CancelIntent() => CancelRequested?.Invoke();
+    private void CancelIntent() { EmitScriptCancel(); CancelRequested?.Invoke(); }
+    // Without a listener a cancel press does nothing here and stays available to the application.
+    private bool CancelObserved
+    {
+        get { bool observed = CancelRequested != null; ObserveScriptCancel(ref observed); return observed; }
+    }
+    // Native script bridge: the cancel signal and whether anything is connected to it.
+    partial void EmitScriptCancel();
+    partial void ObserveScriptCancel(ref bool observed);
+    // Godot moves native focus on unhandled ui_* presses. That search must not run inside a document that has
+    // focus or tab stops; the navigate actions are polled by ProcessDocumentInput.
+    private bool IsNavigationKey(InputEventKey key, string name)
+    {
+        if (name is "Tab" or "ArrowLeft" or "ArrowRight" or "ArrowUp" or "ArrowDown") return true;
+        foreach (StringName action in new StringName[] { NavLeft, NavRight, NavUp, NavDown,
+            "ui_left", "ui_right", "ui_up", "ui_down", "ui_focus_next", "ui_focus_prev" })
+            if (InputMap.HasAction(action) && key.IsAction(action)) return true;
+        return false;
+    }
+    /// <summary>Dispatches a key to the document and returns whether the document used it.</summary>
+    private bool DispatchKey(DocumentInput documentInput, InputEventKey key)
+    {
+        Key physical = key.PhysicalKeycode != Key.None ? key.PhysicalKeycode : key.Keycode;
+        bool used = _usedKeys.Contains(physical) && (key.Echo || !key.Pressed);
+        if (!key.Pressed) _usedKeys.Remove(physical);
+        var translated = TranslateKey(key);
+        used |= key.Pressed && IsNavigationKey(key, translated.Key) && documentInput.HasFocusNavigation;
+        // Held input from before this host took over is not dispatched; a focused element still shields it.
+        if (_waitForRelease)
+            used |= Document.FocusedElement != null || key.Pressed && translated.Key == "Escape" && CancelObserved;
+        else used |= DispatchToDocument(documentInput, key, translated);
+        if (key.Pressed && used) _usedKeys.Add(physical);
+        else if (key.Pressed) _usedKeys.Remove(physical);
+        return used;
+    }
+    private bool DispatchToDocument(DocumentInput documentInput, InputEventKey key, DomKeyboardEvent translated)
+    {
+        int unicode = Packed.Unicode(key);
+        string text = unicode > 0 ? char.ConvertFromUtf32(unicode) : "";
+        bool cancel = translated.Key == "Escape" && key.Pressed && !key.Echo && !_cancelDown;
+        if (translated.Key == "Escape") _cancelDown = key.Pressed;
+        bool allowed = documentInput.Key(translated, text, out bool handled);
+        if (!allowed || !key.Pressed || translated.Key != "Escape" || !CancelObserved) return handled;
+        if (cancel) CancelIntent();
+        return true;
+    }
     public override void _GuiInput(InputEvent input)
     {
         ObserveScriptModifiers(input);
@@ -214,21 +265,13 @@ public partial class DocumentHost
             viewport.SetInputAsHandled();
             if (mouse.Pressed) { _nativeGuiPress = true; GrabFocus(); }
             else if (ownedRelease) _nativeGuiPress = false;
-            documentInput.PointerButton(mouse.Position.X, mouse.Position.Y, mouse.Pressed);
+            documentInput.PointerButton(mouse.Position.X, mouse.Position.Y, mouse.Pressed, mouse.DoubleClick);
         }
         else if (input is InputEventMouseButton { Pressed: true } wheel && HandleScrollWheel(wheel)) viewport.SetInputAsHandled();
         else if (input is InputEventKey key)
         {
-            // Including Tab/arrow edges: Godot focus search must never run inside a document.
-            viewport.SetInputAsHandled();
-            if (_waitForRelease) return;
-            var translated = TranslateKey(key);
-            int unicode = Packed.Unicode(key);
-            string text = unicode > 0 ? char.ConvertFromUtf32(unicode) : "";
-            bool cancel = translated.Key == "Escape" && key.Pressed && !key.Echo && !_cancelDown;
-            if (translated.Key == "Escape") _cancelDown = key.Pressed;
-            bool allowed = documentInput.Key(translated, text);
-            if (cancel && allowed) CancelIntent();
+            // Dispatch may withdraw this host or its viewport before the result is known.
+            if (DispatchKey(documentInput, key) && IsInstanceValid(viewport) && viewport.IsInsideTree()) viewport.SetInputAsHandled();
         }
     }
     private static DomKeyboardEvent TranslateKey(InputEventKey input)

@@ -1,3 +1,6 @@
 #nullable enable
 virtual NecronomiDom.Runtime.PolygonComposite.DeviceCoverageChanged(Godot.Rect2 local, bool painted) -> void
+~static readonly NecronomiDom.Runtime.DocumentHost.MethodName.EmitScriptCancel -> Godot.StringName
+~static readonly NecronomiDom.Runtime.DocumentHost.MethodName.IsNavigationKey -> Godot.StringName
+~static readonly NecronomiDom.Runtime.DocumentHost.PropertyName.CancelObserved -> Godot.StringName
 ~static readonly NecronomiDom.Runtime.PolygonComposite.MethodName.DeviceCoverageChanged -> Godot.StringName
