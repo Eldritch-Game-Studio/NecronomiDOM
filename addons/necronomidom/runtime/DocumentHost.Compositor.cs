@@ -95,8 +95,7 @@ public partial class DocumentHost
                         TextEffectsRun { Text: { TextControl: not null } }) return false;
             }
             bool textChanged = _layout!.ApplyNumericTextUpdates(CollectionsMarshal.AsSpan(_numericTextUpdates));
-            foreach (var update in _inlineTransformUpdates)
-                _layout!.ApplyTransformUpdate(update.Element, update.Transform);
+            if (_inlineTransformUpdates.Count != 0) _layout!.ApplyTransformUpdates(_inlineTransformUpdates);
             bool positionChanged = _inlinePositionUpdates.Count != 0 &&
                 _layout!.ApplyAbsolutePositionUpdates(CollectionsMarshal.AsSpan(_inlinePositionUpdates));
             bool clipChanged = false;
@@ -125,7 +124,8 @@ public partial class DocumentHost
             if (_inlineTransformUpdates.Count != 0 || clipChanged || positionChanged || textChanged)
             {
                 GeometryRevision++;
-                _documentInput!.UpdateGeometry(DisplayList, Size.X, Size.Y);
+                if (clipChanged || positionChanged || textChanged) _documentInput!.UpdateGeometry(DisplayList, Size.X, Size.Y);
+                else _documentInput!.UpdateMovedGeometry(DisplayList, _layout!.MovedBoxes);
             }
             if (textChanged) _shaper!.BeginRetainedTextPass(DisplayList);
             return true;
