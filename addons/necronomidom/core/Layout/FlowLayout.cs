@@ -87,7 +87,7 @@ public sealed partial class FlowLayout
         _viewport = new Rect(0, 0, width, height);
         _containing.Clear(); _deferred.Clear();
         _opacityOwners.Clear();
-        _transformOwners.Clear();
+        ResetTransforms();
         ResetPolygonPaint();
         ResetAbsolutePositions();
         ResetNumericText();

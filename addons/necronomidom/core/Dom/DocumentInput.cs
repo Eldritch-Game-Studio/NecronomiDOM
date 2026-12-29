@@ -49,9 +49,7 @@ public sealed partial class DocumentInput : IDisposable
             if (surface) _hitSurfaces.Add(box.Element);
         }
         _document.FixupFocus();
-        foreach (var element in _bounds.Keys)
-            if (element.TabIndex >= 0 && _document.IsFocusable(element)) _tabOrder.Add(element);
-        _tabOrder.Sort(CompareTabOrder);
+        IndexTabOrder();
         if (!_autofocusProcessed)
         {
             _autofocusProcessed = true;
