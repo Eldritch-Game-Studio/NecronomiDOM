@@ -39,21 +39,34 @@ public static class BoxTransformResolver
         {
             if (!TypedTransformDecoder.TryDecode(transform!, out var typed) || !typed.Is2D)
                 throw new NotSupportedException("Runtime requires a genuine 2D CSS transform.");
-            foreach (var component in typed.Components)
-            {
-                Affine2D next;
-                if (component.Kind == CSSTransformKind.Translate)
-                    next = new(1, 0, 0, 1, NumericLength(component.X, finalBorderBounds.Width), NumericLength(component.Y, finalBorderBounds.Height));
-                else
-                {
-                    var m = component.ToMatrix();
-                    next = new(m.M11, m.M12, m.M21, m.M22, m.M41, m.M42);
-                }
-                matrix = Affine2D.Compose(matrix, next);
-            }
+            matrix = ComposeList(matrix, typed, finalBorderBounds);
         }
-        CssValue origin = style.GetSpecifiedValue("transform-origin")
-            ?? throw new NotSupportedException("Missing computed transform-origin.");
+        return AroundOrigin(matrix, style.GetSpecifiedValue("transform-origin")
+            ?? throw new NotSupportedException("Missing computed transform-origin."), finalBorderBounds);
+    }
+    /// <summary>The same for an element with only a typed 2D transform list, without reading its style.</summary>
+    internal static UsedBoxTransform Resolve(CSSTransformValue transform, CssValue origin, Rect finalBorderBounds) =>
+        AroundOrigin(ComposeList(Affine2D.Identity, transform, finalBorderBounds), origin, finalBorderBounds);
+    private static Affine2D ComposeList(Affine2D matrix, CSSTransformValue list, Rect bounds)
+    {
+        var components = list.Components;
+        for (int i = 0; i < components.Count; i++)
+        {
+            var component = components[i];
+            Affine2D next;
+            if (component.Kind == CSSTransformKind.Translate)
+                next = new(1, 0, 0, 1, NumericLength(component.X, bounds.Width), NumericLength(component.Y, bounds.Height));
+            else
+            {
+                var m = component.ToMatrix();
+                next = new(m.M11, m.M12, m.M21, m.M22, m.M41, m.M42);
+            }
+            matrix = Affine2D.Compose(matrix, next);
+        }
+        return matrix;
+    }
+    private static UsedBoxTransform AroundOrigin(Affine2D matrix, CssValue origin, Rect finalBorderBounds)
+    {
         if (origin is not CssListValue { Items.Count: >= 2 and <= 3 } position)
             throw new NotSupportedException("Runtime requires computed transform-origin coordinates.");
         if (position.Items.Count == 3 && UsedCssNumeric.Length(position.Items[2], 0) != 0)

@@ -17,6 +17,8 @@ public partial class DocumentHost
     private readonly List<AbsolutePositionUpdate> _inlinePositionUpdates = new();
     private readonly HashSet<Element> _numericTextChanges = new();
     private readonly List<NumericTextUpdate> _numericTextUpdates = new();
+    // Elements seen since the last layout without a scale transition; only a restyle, which lays out, can add one.
+    private readonly HashSet<Element> _untransitionedTransforms = new();
     public int GeometryRevision { get; private set; }
 
     private bool TryUpdateInlineCompositor()
@@ -38,9 +40,13 @@ public partial class DocumentHost
                 if (!element.IsConnected) return false;
                 if (Styles.TryConsumeInlineTransformChange(element))
                 {
-                    var target = ScaleTransitionStyle.Resolve(Styles.GetComputedValues(element));
-                    if (_scaleController.Contains(element) || target.Enabled && (target.Duration > 0 || target.Delay > 0) ||
-                        !_layout!.TryPrepareTransformUpdate(element, out int ordinal, out var transform)) return false;
+                    if (!_untransitionedTransforms.Contains(element))
+                    {
+                        var target = ScaleTransitionStyle.Resolve(Styles.GetComputedValues(element));
+                        if (target.Enabled && (target.Duration > 0 || target.Delay > 0)) return false;
+                        _untransitionedTransforms.Add(element);
+                    }
+                    if (_scaleController.Contains(element) || !_layout!.TryPrepareTransformUpdate(element, out int ordinal, out var transform)) return false;
                     _inlineTransformUpdates.Add((element, ordinal, transform));
                     continue;
                 }

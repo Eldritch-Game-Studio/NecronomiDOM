@@ -9,8 +9,38 @@ public sealed partial class FlowLayout
 {
     private readonly Dictionary<Element, LayoutHitClip?> _descendantClips = new();
     private readonly Dictionary<Element, Affine2D> _worldTransforms = new();
+    // Only pointer queries read clips, so moved boxes rebuild theirs together at the next one.
+    private readonly List<int> _staleClips = new();
+    private bool[] _staleClipMarks = Array.Empty<bool>();
+    private void MoveHitGeometryAt(int index)
+    {
+        var box = _result.Boxes[index];
+        if (box.UsedGeometry is not { } geometry) return;
+        var ancestorTransform = Affine2D.Identity;
+        for (var parent = box.Element.ParentElement; parent != null; parent = parent.ParentElement)
+            if (_worldTransforms.TryGetValue(parent, out ancestorTransform)) break;
+            else ancestorTransform = Affine2D.Identity;
+        var worldTransform = geometry.Transform.Matrix == Affine2D.Identity
+            ? ancestorTransform : Affine2D.Compose(ancestorTransform, geometry.Transform.Matrix);
+        _worldTransforms[box.Element] = worldTransform;
+        bool moved = worldTransform != Affine2D.Identity;
+        box.HitTransform = moved ? LayoutHitTransform.From(worldTransform) : null;
+        box.VisualBounds = moved ? worldTransform.TransformBounds(box.Bounds) : box.Bounds;
+        box.StaleClip = this;
+        if (_staleClipMarks.Length < _result.Boxes.Count) Array.Resize(ref _staleClipMarks, _result.Boxes.Count);
+        if (!_staleClipMarks[index]) { _staleClipMarks[index] = true; _staleClips.Add(index); }
+    }
+    internal void CompleteStaleClips()
+    {
+        if (_staleClips.Count == 0) return;
+        // Paint order, as in the full pass: a box links to its ancestors' refreshed clips.
+        _staleClips.Sort();
+        foreach (int index in _staleClips) { _staleClipMarks[index] = false; CompleteHitGeometryAt(index); }
+        _staleClips.Clear();
+    }
     private void CompleteHitGeometry(Element? changedRoot = null)
     {
+        if (changedRoot != null) CompleteStaleClips();
         if (changedRoot == null) { _descendantClips.Clear(); _worldTransforms.Clear(); }
         for (int i = 0; i < _result.Boxes.Count; i++)
         {
@@ -21,6 +51,7 @@ public sealed partial class FlowLayout
     private void CompleteHitGeometryAt(int index)
     {
         var box = _result.Boxes[index];
+        box.StaleClip = null;
         if (box.UsedGeometry is not { } geometry) return;
         LayoutHitClip? inherited = null;
         var ancestorTransform = Affine2D.Identity;

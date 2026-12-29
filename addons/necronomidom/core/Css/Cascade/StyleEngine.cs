@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 using NecronomiDom.Css.Media;
 using NecronomiDom.Css.Om;
 using NecronomiDom.Css.Syntax;
+using NecronomiDom.Css.TypedOm;
 using NecronomiDom.Css.Values;
 using NecronomiDom.Dom;
 
@@ -51,6 +52,8 @@ namespace NecronomiDom.Css.Cascade
             internal string? FlushedClass;
             internal long FlushedClassGeneration = -1;
             internal List<GeometryInlineValue>? GeometryInline;
+            // A consumed inline transform whose computed value waits for the next style read.
+            internal TypedTransformSlot? DeferredTransform;
             internal Entry(StyleEngine owner, Element element, string? pseudo)
             {
                 _owner = owner; Element = element; Pseudo = pseudo;
@@ -179,6 +182,7 @@ namespace NecronomiDom.Css.Cascade
                 entry.InlineTransformChanged = false;
                 entry.InlinePolygonPaintChanged = false;
                 entry.InlinePositionChanged = false;
+                entry.DeferredTransform = null;
                 BeginComputedRefresh(entry);
                 entry.InheritedStrokeColor = null;
                 entry.InheritedTextShadow = null;
