@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NecronomiDom.Css.Cascade;
+using NecronomiDom.Css.TypedOm;
 using NecronomiDom.Dom;
 using NecronomiDom.Html;
 using NecronomiDom.Layout;
@@ -39,10 +40,17 @@ public sealed class FlowRetainedTransformBatchTests
         return new(doc, styles, new FlowLayout(styles, new Metrics(), "monospace"), new DocumentInput(doc, styles));
     }
 
-    private static void Move(Page page, params (string Id, string Transform)[] moves)
+    private static void Move(Page page, params (string Id, string Transform)[] moves) => Move(page, false, moves);
+    private static void Write(HTMLElement element, string transform, bool typed)
+    {
+        if (!typed) { element.Style.SetProperty("transform", transform); return; }
+        Assert.That(TypedTransformDecoder.TryDecode(CSSStyleValue.Parse("transform", transform).Value, out var value), Is.True);
+        element.AttributeStyleMap.Set("transform", value);
+    }
+    private static void Move(Page page, bool typed, params (string Id, string Transform)[] moves)
     {
         var updates = new List<(Element, int, UsedBoxTransform)>();
-        foreach (var (id, transform) in moves) page.E(id).Style.SetProperty("transform", transform);
+        foreach (var (id, transform) in moves) Write(page.E(id), transform, typed);
         foreach (var (id, _) in moves)
         {
             var element = page.E(id);
@@ -62,7 +70,7 @@ public sealed class FlowRetainedTransformBatchTests
     }
 
     [Test]
-    public void ABatchMatchesFullLayoutInPaintHitsAndFocus([Values] bool innerFirst, [Values(1, 2, 3, 4)] int count)
+    public void ABatchMatchesFullLayoutInPaintHitsAndFocus([Values] bool innerFirst, [Values(1, 2, 3, 4)] int count, [Values] bool typed)
     {
         var page = Load(); var list = page.Full();
         var frames = new[]
@@ -76,7 +84,7 @@ public sealed class FlowRetainedTransformBatchTests
         foreach (var frame in frames.Take(count))
         {
             var order = innerFirst ? Enumerable.Reverse(frame).ToArray() : frame;
-            Move(page, order);
+            Move(page, typed, order);
             page.Input.UpdateMovedGeometry(list, page.Flow.MovedBoxes);
             foreach (var (id, transform) in frame) state[id] = transform;
 
@@ -120,5 +128,43 @@ public sealed class FlowRetainedTransformBatchTests
         Move(page, ("c", "translate(-20px,0px)"));
         Assert.That(list.Boxes.Single(box => box.Element.Id == "c").VisualBounds.X, Is.EqualTo(160).Within(1e-9));
         Assert.That(page.Flow.MovedBoxes, Is.Not.Empty);
+    }
+
+    [Test]
+    public void AStyleReadAfterManyTypedMovesSeesTheLastOne([Values] bool restyled)
+    {
+        var page = Load(); page.Full(); var c = page.E("c");
+        for (int i = 1; i <= 5; i++) Move(page, true, ("c", $"translate({i}px,{-i}px)"));
+        if (restyled) c.SetAttribute("style", c.GetAttribute("style") + ";opacity:.5");
+        Assert.That(page.Styles.GetComputedValues(c).GetPropertyValue("transform"), Is.EqualTo("matrix(1, 0, 0, 1, 5, -5)"));
+        Assert.That(page.Styles.GetComputedStyle(c).GetPropertyValue("transform"), Is.EqualTo("matrix(1, 0, 0, 1, 5, -5)"));
+    }
+
+    [Test]
+    public void AMovedElementTakesALaterIndividualScaleIntoAccount()
+    {
+        var page = Load(); page.Full(); var c = page.E("c");
+        Move(page, true, ("c", "translate(4px,0px)"));
+        c.Style.SetProperty("scale", "2"); var list = page.Full();
+        var before = list.Boxes.Single(box => ReferenceEquals(box.Element, c)).VisualBounds;
+        Move(page, true, ("c", "translate(4px,3px)"));
+        var after = list.Boxes.Single(box => ReferenceEquals(box.Element, c)).VisualBounds;
+        Assert.That(after, Is.EqualTo(before with { Y = before.Y + 6 }));
+    }
+
+    [Test]
+    public void AWarmTypedMoveAllocatesOnlyItsPaintRun()
+    {
+        var page = Load(); var list = page.Full(); var c = page.E("c"); var updates = new List<(Element, int, UsedBoxTransform)>();
+        var components = new CSSTransformComponent[1]; var value = new CSSTransformValue(components); long start = 0;
+        for (int i = 0; i < 400; i++)
+        {
+            if (i == 200) start = GC.GetAllocatedBytesForCurrentThread();
+            components[0] = CSSTransformComponent.Translate(new CSSUnitValue(i % 7, "px"), new CSSUnitValue(i % 5, "px"));
+            c.AttributeStyleMap.Set("transform", value);
+            if (!page.Styles.TryConsumeInlineTransformChange(c) || !page.Flow.TryPrepareTransformUpdate(c, out int ordinal, out var used)) { Assert.Fail("not retained"); return; }
+            updates.Clear(); updates.Add((c, ordinal, used)); page.Flow.ApplyTransformUpdates(updates); page.Input.UpdateMovedGeometry(list, page.Flow.MovedBoxes);
+        }
+        Assert.That((GC.GetAllocatedBytesForCurrentThread() - start) / 200, Is.LessThan(256));
     }
 }

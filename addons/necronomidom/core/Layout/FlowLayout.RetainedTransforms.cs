@@ -21,6 +21,7 @@ public sealed partial class FlowLayout
     private void ResetTransforms()
     {
         _transformOwners.Clear(); _transformSlots.Clear(); _movedBoxes.Clear(); _transformSlotsReady = false;
+        _staleClips.Clear(); Array.Clear(_staleClipMarks);
     }
 
     private void CaptureTransformSlots()
@@ -56,7 +57,9 @@ public sealed partial class FlowLayout
         if (slot.Box < 0) return false;
         var box = _result.Boxes[slot.Box];
         if (box.UsedGeometry is not { } geometry || !geometry.Transform.EstablishesContainingBlock) return false;
-        transform = BoxTransformResolver.Resolve(_styles.GetComputedValues(element), box.Bounds);
+        transform = _styles.TryGetDeferredTransform(element, out var moved, out var origin)
+            ? BoxTransformResolver.Resolve(moved, origin!, box.Bounds)
+            : BoxTransformResolver.Resolve(_styles.GetComputedValues(element), box.Bounds);
         return transform.EstablishesContainingBlock;
     }
 
@@ -97,6 +100,6 @@ public sealed partial class FlowLayout
     {
         // Paint order, as in the full pass: a box links to its ancestors' refreshed transforms.
         _movedBoxes.Sort();
-        foreach (int index in _movedBoxes) { _movedMarks[index] = false; CompleteHitGeometryAt(index); }
+        foreach (int index in _movedBoxes) { _movedMarks[index] = false; MoveHitGeometryAt(index); }
     }
 }

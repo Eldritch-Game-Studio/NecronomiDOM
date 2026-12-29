@@ -6,7 +6,14 @@ namespace NecronomiDom.Paint;
 public sealed partial record LayoutBox
 {
     internal UsedLayoutGeometry? UsedGeometry { get; set; }
-    internal LayoutHitClip? HitClip { get; set; }
+    private LayoutHitClip? _hitClip;
+    internal LayoutHitClip? HitClip
+    {
+        get { if (StaleClip is { } layout) { layout.CompleteStaleClips(); StaleClip = null; } return _hitClip; }
+        set => _hitClip = value;
+    }
+    /// <summary>The layout that still owes this box its clip after a move.</summary>
+    internal FlowLayout? StaleClip { get; set; }
     internal LayoutHitTransform? HitTransform { get; set; }
     private Rect? _visualBounds;
     /// <summary>Axis-aligned viewport bounds after the actual ancestor/own CSS affine composition.</summary>

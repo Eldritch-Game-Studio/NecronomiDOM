@@ -186,7 +186,7 @@ public partial class DocumentHost : Control
         if (!_dirty && _inlineStyleChanges.Count == 0 && _numericTextChanges.Count == 0) return false;
         if (!_dirty && RetainedUpdates && TryUpdateInlineCompositor())
         { _inlineStyleChanges.Clear(); _numericTextChanges.Clear(); return false; }
-        _inlineStyleChanges.Clear(); _numericTextChanges.Clear();
+        _inlineStyleChanges.Clear(); _numericTextChanges.Clear(); _untransitionedTransforms.Clear();
         _dirty = false;
         // A rejected document stays idle until something changes, including the stylesheets it was rejected with.
         _invalidation!.CaptureStyleSheets();

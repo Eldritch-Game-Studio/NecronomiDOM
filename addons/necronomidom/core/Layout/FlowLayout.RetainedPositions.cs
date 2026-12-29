@@ -167,6 +167,7 @@ public sealed partial class FlowLayout
             if (update.Generation != _absoluteGeneration || !_absolutePositions.TryGetValue(update.Element, out var slot) || !slot.Valid)
                 throw new ArgumentException("Position update does not match the retained layout generation.", nameof(updates));
         bool changed = false;
+        CompleteStaleClips();
         _absoluteHitUpdates.Clear();
         try
         {

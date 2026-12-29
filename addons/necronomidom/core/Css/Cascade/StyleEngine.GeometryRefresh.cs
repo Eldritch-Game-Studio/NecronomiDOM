@@ -57,11 +57,46 @@ public sealed partial class StyleEngine
     {
         ArgumentNullException.ThrowIfNull(element);
         if (!_entries.TryGetValue(element, out var entries) || entries.Normal is not { } entry) return false;
+        EnsureSources();
+        if (_pendingChanges.Count != 0) FlushChanges();
+        if (entry.InlineTransformChanged && entry.GeometryRefreshGeneration == _generation && TryDeferTransform(entry)) { entry.InlineTransformChanged = false; return true; }
         Refresh(entry);
         if (!entry.InlineTransformChanged) return false;
         entry.InlineTransformChanged = false;
         return true;
     }
+    // A moving element's style is read far less often than it moves. The entry stays stale, so any read
+    // brings the computed value up to date; until then the layout takes the transform from the declaration.
+    private static bool TryDeferTransform(Entry entry)
+    {
+        if (entry.Refreshing || entry.GeometryInline == null || !entry.Element.IsConnected ||
+            !Absent(entry, "translate") || !Absent(entry, "rotate") || !Absent(entry, "scale") ||
+            entry.Values.GetValueOrDefault("transform-box") is CssKeywordValue { Value: "content-box" or "fill-box" }) return false;
+        var current = ((HTMLElement)entry.Element).Style.Declarations;
+        int changed = -1;
+        for (int i = 0; i < current.Count; i++)
+        {
+            if (entry.GeometryInline[i].Matches(current[i].Value)) continue;
+            if (changed >= 0 || current[i].Name != "transform" || current[i].Value is not TypedTransformSlot) return false;
+            changed = i;
+        }
+        if (changed < 0) return false;
+        entry.GeometryInline[changed] = new(current[changed], true);
+        entry.DeferredTransform = (TypedTransformSlot)current[changed].Value;
+        return true;
+        static bool Absent(Entry entry, string property) =>
+            entry.Values.GetValueOrDefault(property) is null or CssKeywordValue { Value: "none" };
+    }
+
+    /// <summary>The transform and computed origin of an element whose last consumed change no style read has resolved yet.</summary>
+    internal bool TryGetDeferredTransform(Element element, out CSSTransformValue transform, out CssValue? origin)
+    {
+        transform = default; origin = null;
+        if (!_entries.TryGetValue(element, out var entries) || entries.Normal is not { DeferredTransform: { } slot } entry) return false;
+        transform = slot.Current; origin = entry.Values.GetValueOrDefault("transform-origin");
+        return origin != null;
+    }
+
     /// <summary>Consumes a guarded paint-only clip/background delta. Layout must still admit the
     /// existing leaf polygon topology, and the painter must reject transitions or incompatible carriers.</summary>
     public bool TryConsumeInlinePolygonPaintChange(Element element)
@@ -132,7 +167,8 @@ public sealed partial class StyleEngine
         for (int i = 0; i < current.Count; i++)
         {
             var next = current[i];
-            if (entry.GeometryInline[i].Matches(next.Value)) continue;
+            if (entry.GeometryInline[i].Matches(next.Value) &&
+                (entry.DeferredTransform == null || !ReferenceEquals(entry.DeferredTransform, next.Value))) continue;
             var computed = ComputedValueResolver.Resolve(next.Name, next.Value, default);
             ReplaceGeometryValue(entry, next.Name, computed);
             // The existing cascade exposes physical and logical longhands together.
@@ -147,6 +183,7 @@ public sealed partial class StyleEngine
             if (alias != null) ReplaceGeometryValue(entry, alias, computed);
             entry.GeometryInline[i] = new(next, true);
         }
+        entry.DeferredTransform = null;
         // CSSOM resolves these against this element's definite width/height even
         // though their computed (Typed OM) values have not changed.
         if (!entry.DeclarationStale)
