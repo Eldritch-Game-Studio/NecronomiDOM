@@ -289,7 +289,8 @@ namespace NecronomiDom.Css.Cascade
             {
                 RecordHasAttribute(e, localName, oldValue);
                 RecordChange(e, localName == ":state" ? ChangeKind.State :
-                    localName == "style" ? ChangeKind.InlineStyle : localName == "class" ? ChangeKind.Class : ChangeKind.Element);
+                    localName == "style" ? ChangeKind.InlineStyle : localName == "class" ? ChangeKind.Class :
+                    localName == "inert" ? ChangeKind.Inert : ChangeKind.Element);
             }
             _previousSink?.AttributeChanged(e, localName, oldValue);
         }

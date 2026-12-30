@@ -125,6 +125,12 @@ public sealed partial class StyleEngine
             if (ReadsAttribute(declarations[i].Value)) { _geometryStyleSensitive = true; return; }
     }
 
+    private static bool InlineReadsAttribute(Node node)
+    {
+        if (node is not HTMLElement { Style.Declarations: var declarations }) return false;
+        for (int i = 0; i < declarations.Count; i++) if (ReadsAttribute(declarations[i].Value)) return true;
+        return false;
+    }
     private static bool ReadsAttribute(CssValue value)
     {
         switch (value)
