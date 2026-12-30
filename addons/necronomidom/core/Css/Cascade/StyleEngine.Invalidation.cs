@@ -20,7 +20,7 @@ namespace NecronomiDom.Css.Cascade
     /// </summary>
     public sealed partial class StyleEngine
     {
-        private enum ChangeKind : byte { Element, Class, InlineStyle, State, Children, Inserted, Removed }
+        private enum ChangeKind : byte { Element, Class, Inert, InlineStyle, State, Children, Inserted, Removed }
         private readonly record struct PendingChange(Node Node, Node? OldParent, ChangeKind Kind);
         private const ElementPseudoState InTreeStates = ElementPseudoState.Hover | ElementPseudoState.Active | ElementPseudoState.Focus;
         private readonly List<PendingChange> _pendingChanges = new();
@@ -29,7 +29,7 @@ namespace NecronomiDom.Css.Cascade
         private readonly List<SheetSource> _previousSources = new();
         private readonly List<CompoundSelector> _inTreeCompounds = new();
         private bool _hasShadowTrees, _restyleAllOnChange, _siblingSensitive, _inTreeUnbounded, _directionSensitive;
-        private bool _invalidationFeaturesDirty, _classAttributeSensitive;
+        private bool _invalidationFeaturesDirty, _classAttributeSensitive, _inertAttributeSensitive;
         // Classes some selector tests on an element other than the one it matches (ancestor, sibling, argument, scope or
         // nesting context). Changing only other classes can change the element's own rules, never another element's.
         private readonly HashSet<string> _nonSubjectClasses = new(StringComparer.OrdinalIgnoreCase);
@@ -112,6 +112,11 @@ namespace NecronomiDom.Css.Cascade
                             break;
                         }
                         goto case ChangeKind.Element;
+                    case ChangeKind.Inert:
+                        // Inertness is behaviour, not style: only a selector that names the attribute or an attr() can
+                        // observe it. Owners toggle it on whole documents, where a restyle costs a full cascade.
+                        if (_inertAttributeSensitive || _geometryStyleSensitive || InlineReadsAttribute(change.Node)) goto case ChangeKind.Element;
+                        break;
                     case ChangeKind.Element:
                         var element = (Element)change.Node;
                         _restyleRoots.Add(SiblingScope(FormScope(element)));
@@ -311,7 +316,7 @@ namespace NecronomiDom.Css.Cascade
         {
             _invalidationFeaturesDirty = false;
             _restyleAllOnChange = _siblingSensitive = _inTreeUnbounded = _directionSensitive = false;
-            _geometryStyleSensitive = _classAttributeSensitive = _hasObservesInlineStyle = false;
+            _geometryStyleSensitive = _classAttributeSensitive = _inertAttributeSensitive = _hasObservesInlineStyle = false;
             _inTreeCompounds.Clear();
             _nonSubjectClasses.Clear();
             _hasDependencies.Clear();
@@ -372,6 +377,8 @@ namespace NecronomiDom.Css.Cascade
                             _geometryStyleSensitive = true;
                         if (simple is AttributeSelector classAttribute && classAttribute.Name.Equals("class", StringComparison.OrdinalIgnoreCase))
                             _classAttributeSensitive = true;
+                        if (simple is AttributeSelector inertAttribute && inertAttribute.Name.Equals("inert", StringComparison.OrdinalIgnoreCase))
+                            _inertAttributeSensitive = true;
                         if (simple is PseudoElementSelector pseudoElement)
                         {
                             if (pseudoElement.Arguments != null || pseudoElement.Argument != null) _restyleAllOnChange = true;
