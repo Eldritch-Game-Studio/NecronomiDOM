@@ -68,4 +68,68 @@ public partial class Demo
             _host.InputEnabled = true;
         }
     }
+
+    // Two people share one computer, each with a viewport of their own: an arrow key held in one must not stop the other's pad.
+    private async Task CheckArrowKeyOfAnotherViewport()
+    {
+        const int device = 2437;
+        const string down = "smoke_other_viewport_down";
+        string path = "user://ui/other-viewport-smoke-" + Guid.NewGuid().ToString("N") + ".html";
+        Directory.CreateDirectory(Path.GetDirectoryName(ProjectSettings.GlobalizePath(path))!);
+        File.WriteAllText(ProjectSettings.GlobalizePath(path), """
+            <!doctype html><html><head><style>
+            #list { width: 400px; height: 120px; overflow-y: auto; }
+            button, input { display: block; appearance: none; width: 300px; height: 50px; }
+            </style></head><body><div id="list">
+            <button id="one">One</button><button id="two">Two</button><button id="three">Three</button><button id="four">Four</button>
+            </div><input id="field" type="text"><button id="last">Last</button></body></html>
+            """);
+        InputMap.AddAction(down);
+        InputMap.ActionAddEvent(down, new InputEventJoypadButton { Device = device, ButtonIndex = JoyButton.DpadDown });
+        var viewport = new SubViewport { Size = new Vector2I(600, 400) };
+        var host = new DocumentHost { DocumentPath = path, Size = new Vector2(600, 400), NavigateDownAction = down };
+        viewport.AddChild(host);
+        _host.InputEnabled = false;
+        AddChild(viewport);
+        static InputEventKey Arrow(bool pressed) => new() { PhysicalKeycode = Key.Down, Keycode = Key.Down, Pressed = pressed };
+        async Task<string?> PressDown(string from)
+        {
+            ((HTMLElement)host.Document.GetElementById(from)!).Focus();
+            await Frames(2);
+            foreach (bool pressed in new[] { true, false })
+            {
+                Input.ParseInputEvent(new InputEventJoypadButton { Device = device, ButtonIndex = JoyButton.DpadDown, Pressed = pressed });
+                // The pad event reaches the root viewport only; the seat router of an application forwards it.
+                viewport.PushInput(new InputEventJoypadButton { Device = device, ButtonIndex = JoyButton.DpadDown, Pressed = pressed }, true);
+                await Frames(2);
+            }
+            return host.Document.FocusedElement?.Id;
+        }
+        try
+        {
+            host.GrabFocus();
+            await Frames();
+            host.FlushPendingLayout();
+            Check(await PressDown("one") == "two", "a pad moves the focus in a scrolling list");
+            Input.ParseInputEvent(Arrow(true));
+            await Frames(2);
+            Check(Input.IsPhysicalKeyPressed(Key.Down), "the arrow key is held");
+            Check(await PressDown("one") == "two", "an arrow key held in another viewport leaves the pad alone in a scrolling list");
+            Check(await PressDown("field") == "last", "an arrow key held in another viewport leaves the pad alone in a text field");
+            viewport.PushInput(Arrow(true), true);
+            await Frames(2);
+            Check(await PressDown("one") == "one", "an arrow key held in this viewport scrolls and does not move the focus as well");
+            Input.ParseInputEvent(Arrow(false));
+            await Frames(2);
+            Check(await PressDown("one") == "two", "the pad works again after a release that this viewport never saw");
+        }
+        finally
+        {
+            viewport.Free();
+            Input.ParseInputEvent(Arrow(false));
+            Input.ActionRelease(down); InputMap.EraseAction(down);
+            File.Delete(ProjectSettings.GlobalizePath(path));
+            _host.InputEnabled = true;
+        }
+    }
 }

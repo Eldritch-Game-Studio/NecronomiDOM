@@ -41,6 +41,7 @@ public partial class DocumentHost
     private bool _wasAvailable;
     // Physical keys whose press the document used; their echoes and release belong to it too.
     private readonly HashSet<Key> _usedKeys = new();
+    private readonly HashSet<Key> _arrowKeys = new();
     /// <summary>The application owns directional navigation for this host: navigate actions do not move document
     /// focus, and physical arrow keys are not reserved for scrolling.</summary>
     public bool ApplicationNavigation { get; set; }
@@ -130,10 +131,8 @@ public partial class DocumentHost
         if (!HasFocus()) return;
         if (ApplicationNavigation) return;
         if (Document.FocusedElement is ITextControl) navigation = ReadControllerNavigation();
-        if (Document.FocusedElement is ITextControl && (Godot.Input.IsPhysicalKeyPressed(Key.Left)
-            || Godot.Input.IsPhysicalKeyPressed(Key.Right) || Godot.Input.IsPhysicalKeyPressed(Key.Up) || Godot.Input.IsPhysicalKeyPressed(Key.Down))) return;
-        if (!ApplicationNavigation && _documentInput?.HasUserScrollAncestor(Document.FocusedElement) == true && (Godot.Input.IsPhysicalKeyPressed(Key.Left)
-            || Godot.Input.IsPhysicalKeyPressed(Key.Right) || Godot.Input.IsPhysicalKeyPressed(Key.Up) || Godot.Input.IsPhysicalKeyPressed(Key.Down))) return;
+        if ((Document.FocusedElement is ITextControl || _documentInput?.HasUserScrollAncestor(Document.FocusedElement) == true)
+            && ArrowKeyHeld()) return;
         Vector2 cardinal = navigation.LengthSquared() < 0.25f ? Vector2.Zero : Math.Abs(navigation.X) > Math.Abs(navigation.Y) ? new Vector2(Math.Sign(navigation.X), 0) : new Vector2(0, Math.Sign(navigation.Y));
         if (cardinal == Vector2.Zero) { _navigation = cardinal; return; }
         _repeatRemaining -= delta;
@@ -147,12 +146,27 @@ public partial class DocumentHost
             _documentInput!.Navigate(cardinal.X < 0 ? "left" : cardinal.X > 0 ? "right" : cardinal.Y > 0 ? "up" : "down");
         }
     }
+    // An arrow key pressed in another viewport belongs to that viewport's user, so only keys this host saw count.
+    private void ObserveArrowKey(InputEvent input)
+    {
+        if (input is not InputEventKey key) return;
+        Key physical = key.PhysicalKeycode != Key.None ? key.PhysicalKeycode : key.Keycode;
+        if (physical is not (Key.Left or Key.Right or Key.Up or Key.Down)) return;
+        if (key.Pressed) _arrowKeys.Add(physical); else _arrowKeys.Remove(physical);
+    }
+    private bool ArrowKeyHeld()
+    {
+        // A release can go to another window or be handled before it arrives here.
+        _arrowKeys.RemoveWhere(static key => !Godot.Input.IsPhysicalKeyPressed(key));
+        return _arrowKeys.Count != 0;
+    }
     // Native script bridge observes the original event's modifiers; managed builds erase this hook.
     partial void ObserveScriptModifiers(InputEvent input);
     public override void _Input(InputEvent input)
     {
         using var errors = new HostErrorScope(this);
         ObserveScriptModifiers(input);
+        ObserveArrowKey(input);
         // DOM/modal callbacks may synchronously withdraw this host. Consume on the borrowed
         // viewport and commit press state before dispatch; teardown's ResetInput must win.
         var viewport = GetViewport();
