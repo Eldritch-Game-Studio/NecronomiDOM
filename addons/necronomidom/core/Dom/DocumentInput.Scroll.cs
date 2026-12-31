@@ -64,6 +64,15 @@ public sealed partial class DocumentInput
             if (current.ScrollState is { } s && (s.UserX && s.MaxLeft > 0 || s.UserY && s.MaxTop > 0)) return true;
         return false;
     }
+    /// <summary>The nearest container that can scroll decides whether an arrow key scrolls it or, with
+    /// <c>spatial-navigation-action: focus</c>, is left to directional navigation.</summary>
+    public bool ArrowKeysScroll(Element? element)
+    {
+        for (var current = element; current != null; current = current.ParentElement)
+            if (current.ScrollState is { } s && (s.UserX && s.MaxLeft > 0 || s.UserY && s.MaxTop > 0))
+                return _styles.GetComputedStyle(current).GetPropertyValue("spatial-navigation-action") != "focus";
+        return false;
+    }
     private static bool SharesScrollContainer(Element a, Element b)
     {
         for (var current = a.ParentElement; current != null; current = current.ParentElement)
@@ -78,7 +87,7 @@ public sealed partial class DocumentInput
         if (_navigationKey || input.AltKey || input.CtrlKey || input.MetaKey) return false;
         var target = focused ?? _document.Body;
         if (input.Key is "ArrowUp" or "ArrowDown" or "ArrowLeft" or "ArrowRight")
-            return ScrollDirection(target, input.Key[5..].ToLowerInvariant());
+            return ArrowKeysScroll(target) && ScrollDirection(target, input.Key[5..].ToLowerInvariant());
         if (input.Key == " " && ActivationTarget(focused) != null) return false;
         for (var current = (Element?)target; current != null; current = current.ParentElement)
         {

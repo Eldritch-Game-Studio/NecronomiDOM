@@ -119,6 +119,10 @@ public partial class Demo
             viewport.PushInput(Arrow(true), true);
             await Frames(2);
             Check(await PressDown("one") == "one", "an arrow key held in this viewport scrolls and does not move the focus as well");
+            host.Document.GetElementById("list")!.SetAttribute("style", "spatial-navigation-action: focus");
+            await Frames(2);
+            Check(await PressDown("one") == "two", "a list with spatial-navigation-action: focus moves the focus while an arrow key is held");
+            host.Document.GetElementById("list")!.RemoveAttribute("style");
             Input.ParseInputEvent(Arrow(false));
             await Frames(2);
             Check(await PressDown("one") == "two", "the pad works again after a release that this viewport never saw");
