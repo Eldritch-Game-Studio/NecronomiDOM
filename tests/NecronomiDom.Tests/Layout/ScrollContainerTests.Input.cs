@@ -39,6 +39,31 @@ public sealed partial class ScrollContainerTests
         ((HTMLElement)v.E("button")).Focus(); v.Input.Key(Down(" ")); Assert.That(v.E("scroller").ScrollTop, Is.Zero);
     }
     [Test]
+    public void SpatialNavigationActionFocusLeavesOnlyTheArrowKeysToFocusNavigation()
+    {
+        using var v = new View("<div id=scroller><button id=a></button><button id=b></button><input id=text value=12><div id=tail></div></div>",
+            "#scroller{width:140px;height:50px;overflow:auto;spatial-navigation-contain:contain;spatial-navigation-action:focus}button{display:block;height:20px;width:100px}input{display:block;appearance:none;padding:0;border:0;width:100px;height:20px}#tail{height:240px}");
+        var scroller = v.E("scroller"); var a = (HTMLElement)v.E("a"); a.Focus();
+        foreach (string arrow in new[] { "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight" })
+        {
+            v.Input.Key(Down(arrow), null, out bool handled);
+            Assert.That(handled, Is.False, arrow); Assert.That(scroller.ScrollTop, Is.Zero, arrow);
+        }
+        Assert.That(v.Input.Navigate("down"), Is.True); Assert.That(v.E("b").OwnerDocument!.FocusedElement!.Id, Is.EqualTo("b"));
+        v.Input.Key(Down("End")); Assert.That(scroller.ScrollTop, Is.EqualTo(250));
+        v.Input.Key(Down("Home")); Assert.That(scroller.ScrollTop, Is.Zero);
+        var text = (HTMLInputElement)v.E("text"); text.Focus(); text.SetSelectionRange(0, 0);
+        v.Input.Key(Down("ArrowRight")); Assert.That(text.SelectionStart, Is.EqualTo(1), "Text fields keep their caret keys.");
+    }
+    [Test]
+    public void TheNearestContainerThatScrollsDecidesWhatArrowKeysDo()
+    {
+        using var v = new View("<div id=outer><div id=inner><button id=a></button><div id=tail></div></div><div id=rest></div></div>",
+            "#outer{width:140px;height:100px;overflow:auto;spatial-navigation-action:focus}#inner{height:60px;overflow:auto}#a{display:block;height:20px;width:100px}#tail{height:100px}#rest{height:200px}");
+        ((HTMLElement)v.E("a")).Focus();
+        v.Input.Key(Down("ArrowDown")); Assert.That(v.E("inner").ScrollTop, Is.EqualTo(40)); Assert.That(v.E("outer").ScrollTop, Is.Zero);
+    }
+    [Test]
     public void FocusCentersOnlyWhenNeededPreventScrollAndExplicitNearestAreHonored()
     {
         using var v = new View("<div id=scroller><button id=a></button><div id=gap></div><button id=b></button><div id=tail></div></div>",

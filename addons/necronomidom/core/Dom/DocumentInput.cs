@@ -236,7 +236,8 @@ public sealed partial class DocumentInput : IDisposable
         if (input.AltKey || input.CtrlKey || input.MetaKey) return false;
         if (focused is ITextControl { ReadOnly: false } && TextControlState.For(focused) != null && Printable(input.Key)) return true;
         if (input.Key == " " && focused is { LocalName: "button" }) return Enabled(focused);
-        return input.Key is "ArrowUp" or "ArrowDown" or "ArrowLeft" or "ArrowRight" or "Home" or "End" or "PageUp" or "PageDown" or " "
+        if (input.Key is "ArrowUp" or "ArrowDown" or "ArrowLeft" or "ArrowRight") return ArrowKeysScroll(focused ?? _document.Body);
+        return input.Key is "Home" or "End" or "PageUp" or "PageDown" or " "
             && HasUserScrollAncestor(focused ?? _document.Body);
     }
     private bool Activate(HTMLElement target)

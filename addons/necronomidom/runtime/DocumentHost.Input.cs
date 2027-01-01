@@ -131,7 +131,7 @@ public partial class DocumentHost
         if (!HasFocus()) return;
         if (ApplicationNavigation) return;
         if (Document.FocusedElement is ITextControl) navigation = ReadControllerNavigation();
-        if ((Document.FocusedElement is ITextControl || _documentInput?.HasUserScrollAncestor(Document.FocusedElement) == true)
+        if ((Document.FocusedElement is ITextControl || _documentInput?.ArrowKeysScroll(Document.FocusedElement) == true)
             && ArrowKeyHeld()) return;
         Vector2 cardinal = navigation.LengthSquared() < 0.25f ? Vector2.Zero : Math.Abs(navigation.X) > Math.Abs(navigation.Y) ? new Vector2(Math.Sign(navigation.X), 0) : new Vector2(0, Math.Sign(navigation.Y));
         if (cardinal == Vector2.Zero) { _navigation = cardinal; return; }
